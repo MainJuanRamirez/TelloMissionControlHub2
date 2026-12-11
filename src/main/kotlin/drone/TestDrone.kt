@@ -3,12 +3,18 @@ package drone
 import java.io.IOException
 import java.net.SocketTimeoutException
 
-fun main() {
+fun main(args: Array<String>) {
 
-    println("Conectando con el Tello...")
+    val host = if ("--real" in args) {
+        "192.168.10.1"
+    } else {
+        "127.0.0.1"
+    }
+
+    println("Conectando con: $host")
 
     try {
-        DroneConnection().use { drone ->
+        DroneConnection(host).use { drone ->
 
             val response = drone.sendCommand("command")
 
