@@ -4,6 +4,7 @@ Proyecto de DAM (M490) en Kotlin/JVM. Un servidor intermediario coordina el turn
 
 - [Guía técnica y recorridos](docs/guia-tecnica.md)
 - [Seguimiento por RA y evidencias](docs/seguimiento.md)
+- [Contrato OpenAPI de las consultas HTTP](docs/openapi.yaml)
 
 ## Requisitos
 
@@ -42,4 +43,4 @@ En la otra terminal, `bash ./gradlew --console=plain runClient`. Escribe `REQUES
 
 - Windows: `.\gradlew.bat check`.
 - Linux: `bash ./gradlew check`.
-- Recorrido integrado en Linux: con JDK 21 en `JAVA_HOME` o en `PATH`, crea la distribución con `bash ./gradlew installDist` y ejecuta `python3 scripts/prueba-simulacion.py`. La prueba necesita los tres puertos locales libres. Lanza el broker y dos clientes, comprueba los eventos y verifica el cierre del hijo con SIGTERM.
+- Recorrido integrado en Linux: con JDK 21 en `JAVA_HOME` o en `PATH`, crea la distribución con `bash ./gradlew installDist` y ejecuta `python3 scripts/prueba-simulacion.py`. La prueba necesita los tres puertos locales libres. Lanza el broker y dos clientes, comprueba los eventos, espera la caducidad real del turno de 60 s, pausa y reanuda el simulador para verificar el watchdog y comprueba el cierre del hijo con SIGTERM. Reserva unos 70 segundos para el recorrido.

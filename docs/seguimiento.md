@@ -17,9 +17,9 @@ La recepción de un datagrama manual en IntelliJ fue comunicada por el equipo. L
 ## Hito de simulación integrado
 
 - **RA1.** `Main.kt` arranca el broker y gestiona la JVM hija. Se añadió `--simulated` y selección de ejecutable según el sistema. Linux verificado. Windows e IntelliJ están pendientes de ejecución.
-- **RA2.** Se conservó el gestor de turnos y el protocolo. Se verificaron la cola de dos clientes y el cambio del watchdog a telemetría activa. Quedan pendientes una prueba integrada de 60 s y una de transición a telemetría caducada. La actuación ante pérdida de comunicación pertenece a otro hito.
+- **RA2.** Se conservó el gestor de turnos y el protocolo. Se verificaron la cola de dos clientes y el cambio del watchdog a telemetría activa. El hito de caducidades amplía esta verificación con el turno de 60 s y la recuperación de la telemetría. La actuación ante pérdida de comunicación pertenece a otro hito.
 - **RA3.** El modo simulado publica datos por UDP y el cliente los recibe por TCP. El broker y el receptor de telemetría siguen limitados a la interfaz local. La detección y la recepción con el Tello físico quedan pendientes.
-- **RA4 y RA5.** Sin cambios funcionales. El contrato OpenAPI, HTTP, TLS, credenciales con sal y token siguen pendientes.
+- **RA4 y RA5.** El hito de simulación no incluyó cambios de API ni de seguridad.
 
 ### Evidencias ejecutadas en Linux con JDK 21
 
@@ -36,6 +36,30 @@ En Cloud se usó el JDK 21 preparado y el almacén de certificados y proxy del e
 ### Comprobación pendiente en Windows e IntelliJ
 
 Seguid el [README](../README.md) con dos clientes. Pedid turno desde ambos, liberad el primero y comprobad el aviso del segundo. Desde PowerShell, anotad el PID que anuncia el broker de la distribución, cerrad con Ctrl+C y ejecutad `Get-Process -Id <PID> -ErrorAction SilentlyContinue`, sustituyendo `<PID>` por el número. El comando debe quedar sin salida. Si PowerShell pregunta si debe terminar el archivo por lotes, confirmad y repetid la comprobación. Para ejecutar la ruta de consola en Windows con el mismo JDK del IDE, comprobad que `JAVA_HOME` apunta al JDK 21 antes de ejecutar el Wrapper.
+
+## Hito de caducidades
+
+El script de integración usa el plazo real de 60 s. Durante ese turno, ambos clientes envían `PING`. Se espera la reasignación y se comprueba que el cliente anterior ya no pueda liberar el turno. A continuación, se pausa y reanuda el simulador para observar el paso del watchdog de telemetría activa a caducada y de vuelta a activa.
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon clean check installDist` | `BUILD SUCCESSFUL`. Cinco pruebas ejecutadas, sin fallos ni omisiones. |
+| `python3 scripts/prueba-simulacion.py` | A recibió el turno por caducidad tras 60,02 s. B recibió `ERROR:NOT_ACTIVE`. El watchdog registró cinco segundos sin telemetría y volvió a activo tras reanudar el simulador. Los dos escenarios de cierre del hijo también pasaron. |
+
+En Windows e IntelliJ podéis reproducir el turno de 60 s abriendo dos clientes, pidiendo turno desde ambos y enviando `PING` en los dos antes de cada bloque de 30 s. Sin liberar el turno, el segundo cliente debe recibir `EVENT:TURN_ACTIVE`; al enviar `RELEASE_TURN` desde el primero debe llegar `ERROR:NOT_ACTIVE`. La prueba automática de pausa y reanudación usa señales de Linux.
+
+## Hito de contrato OpenAPI (RA4)
+
+El [contrato OpenAPI 3.1](openapi.yaml) recoge los tres GET exigidos por el enunciado para la cola, el historial y la telemetría. Se decidió devolver HTTP 200 para los estados sin datos, usar UTC en las marcas temporales y conservar la última muestra aunque caduque. La temperatura y la velocidad serán `null` cuando el origen no las proporcione.
+
+| Comprobación | Resultado |
+| --- | --- |
+| `PYTHONPATH=/tmp/tello-openapi-validator python3 -m openapi_spec_validator docs/openapi.yaml` con `openapi-spec-validator==0.7.2` | `docs/openapi.yaml: OK`. |
+| Validación directa con `jsonschema.Draft202012Validator` y comprobación de formatos | Ocho ejemplos válidos. Cinco casos inválidos rechazados, incluidos batería superior al 100 %, fecha incompleta y combinaciones incompatibles de estado y muestra. |
+| `git diff --check` | Sin avisos. |
+
+Para repetir la validación del documento fuera de Cloud, instala `openapi-spec-validator==0.7.2` en un entorno virtual Python y ejecuta `python -m openapi_spec_validator docs/openapi.yaml` desde la raíz. La prueba de conformidad mediante peticiones HTTP queda pendiente del servidor.
+
 ### Siguiente hito propuesto
 
-Revisar el recorrido en pareja y automatizar la caducidad de turno y la transición del watchdog a estado caducado. Después, diseñar el contrato OpenAPI con los endpoints del enunciado antes de escribir el servidor HTTP. Confirmad en el aula las pruebas que podrá realizar cada integrante con el Tello físico.
+Implementar `HttpServer` dentro del broker y contrastar respuestas JSON reales contra el contrato. Preparar una lectura conjunta de titular y cola, registrar las órdenes ejecutadas y añadir a cada muestra una marca UTC de recepción. Confirmad en el aula las pruebas que podrá realizar cada integrante con el Tello físico.
