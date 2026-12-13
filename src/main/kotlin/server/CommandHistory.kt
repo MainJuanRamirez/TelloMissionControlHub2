@@ -4,6 +4,8 @@ package server
 import java.time.Instant
 import java.util.UUID
 
+// data class sirve para agrupar datos que van juntos. Una entrada guarda quién
+// hizo la consulta, qué pidió y cuándo se completó. No guarda el código del turno.
 data class ExecutedCommand(
     val id: String,
     val clientId: String,
@@ -15,6 +17,8 @@ class CommandHistory {
     private val entries = mutableListOf<ExecutedCommand>()
 
     @Synchronized
+    // Las entradas se guardan en la memoria del servidor. Al apagarlo desaparecen.
+    // Este método también registra el aterrizaje automático como acción del vigilante.
     fun record(clientId: String, command: String) {
         entries.add(ExecutedCommand(UUID.randomUUID().toString(), clientId, command, Instant.now()))
     }

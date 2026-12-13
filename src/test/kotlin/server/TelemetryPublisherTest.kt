@@ -9,6 +9,8 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+// Hay dos oyentes esperando y un tercero llega después. Las tres comprobaciones
+// muestran qué dato recibe cada cliente sin necesidad de arrancar la aplicación.
 class TelemetryPublisherTest {
 
     @Test

@@ -7,6 +7,8 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
+// Una muestra es un pequeño grupo de lecturas tomadas juntas. Aquí guardamos
+// la batería en porcentaje y la altura en centímetros.
 data class TelemetrySample(
     val batteryPercent: Int,
     val heightCm: Int
@@ -38,6 +40,8 @@ class TelemetryPublisher {
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
+    // SharedFlow reparte las muestras a varios oyentes. Mostramos samples para que
+    // los clientes se suscriban, y reservamos _samples para quien publica los datos.
     val samples = _samples.asSharedFlow()
 
     @Volatile
@@ -52,6 +56,8 @@ class TelemetryPublisher {
 
     fun status(maxAgeMillis: Long = 5_000): TelemetryStatus = snapshot(maxAgeMillis).status
 
+    // Devolvemos el estado junto con la última lectura que lo acompaña. Si esa lectura
+    // caducó, se conserva para poder saber qué llegó antes de perder la señal.
     fun snapshot(maxAgeMillis: Long = 5_000): TelemetrySnapshot {
         val received = latest ?: return TelemetrySnapshot(TelemetryStatus.WAITING, null, null)
         val age = System.nanoTime() - received.receivedAtNanos

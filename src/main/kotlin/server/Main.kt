@@ -6,6 +6,8 @@ import security.AccountStore
 import security.TlsContexts
 import simulator.ProcessManager
 
+// main es el primer trozo de código que ejecuta Java al abrir el servidor.
+// args es la lista de opciones de arranque. La demo pasa --simulated por esa lista.
 fun main(args: Array<String>) {
     println("Tello Mission Control Hub")
     println("Iniciando servidor...")
@@ -23,6 +25,8 @@ fun main(args: Array<String>) {
 
     println("Modo simulación")
     val processManager = ProcessManager()
+    // val crea un nombre para un valor que no se vuelve a asignar. Aquí guardamos
+    // la referencia al programa del simulador para poder cerrarlo más adelante.
     val simulator = processManager.startSimulator()
     val runtime = Runtime.getRuntime()
     val shutdownHook = Thread({
@@ -34,6 +38,8 @@ fun main(args: Array<String>) {
 
     try {
         println("PID del simulador: ${simulator.pid()}")
+        // Esta llamada queda en marcha mientras el servidor funciona. Al salir del bloque,
+        // finally ejecuta la limpieza aunque el servidor haya fallado al abrirse.
         BrokerServer(simulated = true, tls = tls, accounts = accounts).start()
     } finally {
         processManager.stopSimulator(simulator)

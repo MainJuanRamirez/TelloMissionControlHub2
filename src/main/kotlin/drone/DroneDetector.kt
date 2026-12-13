@@ -5,6 +5,8 @@ import java.io.IOException
 
 class DroneDetector {
 
+    // Boolean es el tipo de una respuesta de sí o no: true significa que respondió
+    // el Tello. use cierra la conexión tanto si llega una respuesta como si hay un error.
     fun isRealDroneAvailable(): Boolean {
 
         return try {
@@ -17,6 +19,7 @@ class DroneDetector {
                 response == "ok"
             }
 
+        // Si el intento falla por la red, el programa principal puede seguir con el simulador.
         } catch (e: IOException) {
 
             false

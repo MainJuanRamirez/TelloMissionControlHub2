@@ -7,6 +7,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+// La prueba sustituye el envío por una función que falla dos veces y luego confirma.
+// Así comprueba los reintentos sin arrancar un simulador ni esperar una pérdida real de red.
 class SimulatorFlightTest {
     @Test
     fun reintentaAterrizajeAunqueLaTelemetriaHayaVuelto() {

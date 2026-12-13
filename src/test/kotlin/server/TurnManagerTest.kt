@@ -16,6 +16,8 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+// Cada función marcada con @Test prepara una cola nueva. Las comprobaciones comparan
+// lo que el gestor hizo con lo que esperábamos que ocurriera en ese escenario.
 class TurnManagerTest {
 
     @Test

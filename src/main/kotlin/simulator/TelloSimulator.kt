@@ -8,6 +8,8 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
 fun main() {
+    // El simulador vive en este mismo ordenador, por eso escucha en 127.0.0.1.
+    // Usa el puerto 8889 para oír peticiones y envía batería y altura al puerto 8890.
     val address = InetAddress.getByName("127.0.0.1")
     val telemetryInterval = TimeUnit.SECONDS.toNanos(1)
     var heightCm = 0
@@ -23,6 +25,8 @@ fun main() {
         val buffer = ByteArray(1024)
         var lastTelemetryAt = System.nanoTime() - telemetryInterval
 
+        // En cada vuelta miramos si ya toca anunciar una muestra y luego esperamos una orden.
+        // La espera breve permite hacer las dos cosas con el mismo bucle.
         while (true) {
             val now = System.nanoTime()
 
@@ -73,6 +77,7 @@ fun main() {
             }
 
             val responseBytes = response.toByteArray(Charsets.UTF_8)
+            // Enviamos la respuesta a la dirección y al puerto del programa que hizo la pregunta.
             val responsePacket = DatagramPacket(
                 responseBytes,
                 responseBytes.size,

@@ -24,12 +24,16 @@ class TurnManager(
     private val waitingQueue = ArrayDeque<String>()
     private val turnDurationNanos = TimeUnit.MILLISECONDS.toNanos(turnDurationMillis)
 
+    // StateFlow recuerda el valor actual y avisa cuando cambia. null significa que
+    // nadie tiene el turno. Los clientes pueden escuchar el cambio sin preguntar cada segundo.
     private val _activeTurn = MutableStateFlow<TurnGrant?>(null)
     val activeTurn = _activeTurn.asStateFlow()
 
     private val activeUser: String?
         get() = _activeTurn.value?.userId
 
+    // El resultado es 0 si el usuario ya tiene el turno. Si debe esperar, se devuelve
+    // su posición empezando por 1. Pedirlo otra vez no añade una copia de su nombre.
     suspend fun requestTurn(userId: String): Int = mutex.withLock {
         val available = hasTelemetry()
         refreshLocked(available)
@@ -42,6 +46,8 @@ class TurnManager(
         if (activeUser == userId) 0 else waitingQueue.indexOf(userId) + 1
     }
 
+    // Solo el titular puede liberar su turno. Si espera otra persona, se revisa enseguida
+    // si ya puede recibirlo. Si falta señal, la cola se queda guardada hasta recuperarla.
     suspend fun releaseTurn(userId: String): Boolean = mutex.withLock {
         refreshLocked()
 
@@ -54,6 +60,8 @@ class TurnManager(
         }
     }
 
+    // Salir de la aplicación quita al cliente de la lista. Si estaba usando el turno,
+    // su permiso desaparece y se revisa quién sigue.
     suspend fun disconnect(userId: String) {
         mutex.withLock {
             waitingQueue.remove(userId)
@@ -70,6 +78,8 @@ class TurnManager(
         TurnSnapshot(activeUser, waitingQueue.toList())
     }
 
+    // Comprobamos la señal, el titular y su código antes de ejecutar la acción.
+    // Mantener el cerrojo durante ese paso impide validar un turno y usarlo después de cederlo.
     suspend fun executeIfAuthorized(userId: String, token: UUID?, action: () -> String): String = mutex.withLock {
         // Usamos la misma lectura de la señal para actualizar el turno y autorizar esta consulta.
         val available = hasTelemetry()

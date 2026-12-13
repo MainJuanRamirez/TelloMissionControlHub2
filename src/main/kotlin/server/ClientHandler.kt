@@ -21,6 +21,8 @@ class ClientHandler(
     private val accounts: AccountStore,
     private val queries: SimulatorQueries? = null
 ) {
+    // El servidor asigna un identificador distinto a cada conexión. Si alguien sale y
+    // vuelve a entrar con la misma cuenta, la conexión nueva tiene otro identificador.
     private val userId = UUID.randomUUID().toString()
 
     suspend fun handle() {
@@ -46,6 +48,8 @@ class ClientHandler(
                     }
 
                     // Solo una sesión identificada puede entrar a la cola o escuchar los avisos.
+                    // La primera línea debe traer el acceso a la cuenta. Solo después de comprobarla
+                    // se crean las tareas que envían avisos. Así nadie sin acceso recibe telemetría ni un turno.
                     val login = try {
                         readLogin(reader)
                     } catch (_: SocketTimeoutException) {
@@ -94,6 +98,8 @@ class ClientHandler(
                         while (true) {
                             val message = reader.readLine() ?: break
 
+                            // when decide qué tarea corresponde al texto recibido. Cada caso construye
+                            // la respuesta que enviamos al final. Las solicitudes desconocidas reciben un error.
                             val response = when (message) {
                                 "PING" -> "PONG"
 
@@ -147,6 +153,8 @@ class ClientHandler(
         }
     }
 
+    // Leemos como máximo una línea de acceso. Si llega a medias, dejamos de esperar
+    // al vencer el plazo. ? en String? permite devolver null cuando no tenemos una línea válida.
     private fun readLogin(reader: BufferedReader): String? {
         // El plazo cubre toda la línea, aunque el otro extremo envíe un carácter de vez en cuando.
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)

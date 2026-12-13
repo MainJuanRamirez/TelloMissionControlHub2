@@ -29,6 +29,8 @@ class PruebaTls {
         return almacen;
     }
 
+    // Abrimos un servidor temporal y un cliente que intenta entrar.
+    // El servidor espera un byte para comprobar que la conexión válida también permite enviar datos.
     static void comprobar(SSLContext servidor, SSLContext cliente, String nombre,
                           boolean debeConectar) throws Exception {
         try (var ejecutor = Executors.newSingleThreadExecutor();
@@ -51,6 +53,7 @@ class PruebaTls {
                          .createSocket(transporte, nombre, escucha.getLocalPort(), true)) {
                 tls.setSoTimeout(3000);
                 var parametros = tls.getSSLParameters();
+                // Confiar en un certificado no basta: su nombre o dirección también debe coincidir.
                 parametros.setEndpointIdentificationAlgorithm("HTTPS");
                 tls.setSSLParameters(parametros);
                 tls.startHandshake();

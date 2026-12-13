@@ -9,10 +9,12 @@ echo Uso: Tello.cmd preparar ^| servidor ^| cliente
 exit /b 1
 
 :build
+rem Gradle compila el proyecto antes de preparar las cuentas y los certificados.
 call "%~dp0gradlew.bat" installDist
 if errorlevel 1 exit /b 1
 
 :launch
+rem Los tres pasos usan el mismo programa Java, pero cada uno le pasa una opcion distinta.
 if not exist "build\install\TelloMissionControlHub\lib" (
     echo Primero ejecuta Tello.cmd preparar.
     exit /b 1

@@ -12,6 +12,8 @@ private val demoFolder = Path.of(System.getProperty("user.home"), ".tello-missio
 
 fun main(args: Array<String>) {
     try {
+        // Tello.cmd pasa una sola palabra: preparar, servidor o cliente.
+        // when elige aquí cuál de esas tres tareas tiene que empezar.
         when (args.singleOrNull()) {
             "preparar" -> prepare()
             "servidor" -> start("server.MainKt")
@@ -52,6 +54,8 @@ private fun prepare() {
         runProgram(listOf(jdkTool("keytool"), "-importcert", "-noprompt", "-storetype", "PKCS12",
             "-keystore", trust, "-file", certificate) + common, environment)
 
+        // Creamos las dos cuentas de la demostración. La carpeta final solo se mueve a su
+        // sitio si se completaron tanto las cuentas como los certificados.
         createAccounts(arrayOf(temporary.resolve("cuentas.json").toString(), "alumno-a", "alumno-b"))
         Files.move(temporary, demoFolder)
         println("Preparación completada. Ya puedes abrir el servidor y los clientes.")
@@ -69,6 +73,8 @@ private fun start(mainClass: String) {
     val password = storePassword("Contraseña de los certificados: ")
     val command = listOf(jdkTool("java"), "-cp", System.getProperty("java.class.path"), mainClass)
     // El lanzador proporciona las rutas para que el usuario no tenga que copiar variables.
+    // El servidor necesita su archivo de identidad y la lista de cuentas. El cliente
+    // solo necesita el archivo que le indica en qué servidor puede confiar.
     if (mainClass == "server.MainKt") {
         runProgram(command + "--simulated", mapOf(
             "TELLO_TLS_KEYSTORE" to demoFolder.resolve("broker.p12").toString(),
@@ -97,6 +103,8 @@ private fun jdkTool(name: String): String =
     Path.of(System.getProperty("java.home"), "bin", if (windows) "$name.exe" else name).toString()
 
 private fun runProgram(command: List<String>, environment: Map<String, String>) {
+    // inheritIO deja el teclado y los mensajes en la misma pestaña de IntelliJ.
+    // Por eso puedes escribir la contraseña o los comandos aunque se haya abierto otro proceso.
     val process = ProcessBuilder(command).inheritIO().apply {
         environment().putAll(environment)
     }.start()

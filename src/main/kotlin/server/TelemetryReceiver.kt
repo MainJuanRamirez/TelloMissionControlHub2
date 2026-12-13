@@ -14,6 +14,8 @@ class TelemetryReceiver(
     private val publisher: TelemetryPublisher,
     private val port: Int = 8890
 ) {
+    // Este método espera mensajes de un puerto local. suspend indica que forma parte
+    // de una tarea que se puede coordinar con las demás sin bloquear el resto del servidor.
     suspend fun listen() = withContext(Dispatchers.IO) {
         val loopback = InetAddress.getByName("127.0.0.1")
 
@@ -47,6 +49,8 @@ class TelemetryReceiver(
         }
     }
 
+    // El simulador envía algo como bat:100;h:0;. Primero separamos por punto y coma,
+    // y después partimos cada campo alrededor de los dos puntos.
     private fun parseSample(payload: String): TelemetrySample? {
         val fields = payload.split(';')
             .mapNotNull { field ->
