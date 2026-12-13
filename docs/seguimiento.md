@@ -1,0 +1,75 @@
+# Seguimiento del proyecto
+
+## Estado inicial revisado
+
+Rama de origen `feature/turn-management`, commit `ce74bc200001c0d0db586ace8584c14e136d52ca`. Rama local de revisión `feature/arranque-simulado`. El historial muestra primero UDP, luego el broker TCP concurrente y, por último, los turnos y la difusión de telemetría. La rama no incluía documentación técnica. Se usaron el enunciado para los requisitos, la rúbrica para las evidencias y el manual como referencia del equipo físico. La nota de contexto anterior al trabajo en estas ramas describe propuestas y comprobaciones históricas; el código de la revisión determina el estado del repositorio.
+
+| RA | Presente en la base según el código | Pendiente en la base |
+| --- | --- | --- |
+| RA1 | Detector UDP, ProcessBuilder, captura de salida y hook de la JVM. | `Main.kt` espera cinco segundos y no arranca el broker. La ruta `java.exe` solo sirve en Windows. |
+| RA2 | Cola FIFO con Mutex, caducidad de 60 s, StateFlow, SharedFlow y aviso de muestra caducada. | El watchdog solamente registra cambios de estado. Falta la actuación prevista en el enunciado. |
+| RA3 | Broker TCP local, receptor UDP local y consultas UDP del simulador. El código de emisión periódica quedó en el archivo del cliente, bajo el paquete `simulator`, fuera del punto de entrada que lanza el broker. | Cliente TCP de consola, recorrido integrado y comprobación con el dispositivo físico. |
+| RA4 | Sin API HTTP ni contrato en esta revisión. | Diseñar el contrato OpenAPI antes de implementar los endpoints. |
+| RA5 | Identificador UUID por conexión y comprobación de titular para liberar un turno. | TLS, autenticación, almacenamiento con sal y token UUID de piloto. El identificador de conexión no actúa como credencial. |
+
+La recepción de un datagrama manual en IntelliJ fue comunicada por el equipo. Las pruebas existentes examinan la cola, peticiones concurrentes, avisos de titular y difusión de una muestra; no recorren UDP, TCP y el proceso hijo de extremo a extremo.
+
+## Hito de simulación integrado
+
+- **RA1.** `Main.kt` arranca el broker y gestiona la JVM hija. Se añadió `--simulated` y selección de ejecutable según el sistema. Linux verificado. Windows e IntelliJ están pendientes de ejecución.
+- **RA2.** Se conservó el gestor de turnos y el protocolo. Se verificaron la cola de dos clientes y el cambio del watchdog a telemetría activa. El hito de caducidades amplía esta verificación con el turno de 60 s y la recuperación de la telemetría. La actuación ante pérdida de comunicación pertenece a otro hito.
+- **RA3.** El modo simulado publica datos por UDP y el cliente los recibe por TCP. El broker y el receptor de telemetría siguen limitados a la interfaz local. La detección y la recepción con el Tello físico quedan pendientes.
+- **RA4 y RA5.** El hito de simulación no incluyó cambios de API ni de seguridad.
+
+### Evidencias ejecutadas en Linux con JDK 21
+
+| Comando | Resultado |
+| --- | --- |
+| `bash gradlew --no-daemon check` en el estado inicial | `BUILD SUCCESSFUL`. Se ejecutaron las pruebas de turnos y publicación. |
+| `bash gradlew --no-daemon clean check installDist` con los cambios | `BUILD SUCCESSFUL`. Cinco casos, cero fallos, cero errores y cero omitidos. Se generaron los lanzadores de Linux y Windows. |
+| `python3 scripts/prueba-simulacion.py` | Dos muestras en cada cliente. `PONG`, `TURN_GRANTED`, `WAITING:1`, `TURN_RELEASED`, `EVENT:TURN_ACTIVE` y `BYE` observados. El PID del hijo desapareció tras SIGTERM y también cuando el broker falló al abrir el puerto TCP ocupado. |
+| `printf 'PING\nQUIT\n' \| bash gradlew --offline --no-daemon --console=plain runClient` con el broker iniciado | `BUILD SUCCESSFUL`. Se observaron `WELCOME`, `PONG` y `BYE`. Llegó un evento de telemetría que coincidió con el cierre. |
+| `git diff --check` | Sin avisos de espacios o finales de línea. |
+
+En Cloud se usó el JDK 21 preparado y el almacén de certificados y proxy del entorno para el Wrapper. En la instalación habitual de Windows basta con seleccionar el JDK y usar el Wrapper del repositorio.
+
+### Comprobación pendiente en Windows e IntelliJ
+
+Seguid el [README](../README.md) con dos clientes. Pedid turno desde ambos, liberad el primero y comprobad el aviso del segundo. Desde PowerShell, anotad el PID que anuncia el broker de la distribución, cerrad con Ctrl+C y ejecutad `Get-Process -Id <PID> -ErrorAction SilentlyContinue`, sustituyendo `<PID>` por el número. El comando debe quedar sin salida. Si PowerShell pregunta si debe terminar el archivo por lotes, confirmad y repetid la comprobación. Para ejecutar la ruta de consola en Windows con el mismo JDK del IDE, comprobad que `JAVA_HOME` apunta al JDK 21 antes de ejecutar el Wrapper.
+
+## Hito de caducidades
+
+El script de integración usa el plazo real de 60 s. Durante ese turno, ambos clientes envían `PING`. Se espera la reasignación y se comprueba que el cliente anterior ya no pueda liberar el turno. A continuación, se pausa y reanuda el simulador para observar el paso del watchdog de telemetría activa a caducada y de vuelta a activa.
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon clean check installDist` | `BUILD SUCCESSFUL`. Cinco pruebas ejecutadas, sin fallos ni omisiones. |
+| `python3 scripts/prueba-simulacion.py` | A recibió el turno por caducidad tras 60,02 s. B recibió `ERROR:NOT_ACTIVE`. El watchdog registró cinco segundos sin telemetría y volvió a activo tras reanudar el simulador. Los dos escenarios de cierre del hijo también pasaron. |
+
+En Windows e IntelliJ podéis reproducir el turno de 60 s abriendo dos clientes, pidiendo turno desde ambos y enviando `PING` en los dos antes de cada bloque de 30 s. Sin liberar el turno, el segundo cliente debe recibir `EVENT:TURN_ACTIVE`; al enviar `RELEASE_TURN` desde el primero debe llegar `ERROR:NOT_ACTIVE`. La prueba automática de pausa y reanudación usa señales de Linux.
+
+## Hito de contrato OpenAPI (RA4)
+
+El [contrato OpenAPI 3.1](openapi.yaml) recoge los tres GET exigidos por el enunciado para la cola, el historial y la telemetría. Se decidió devolver HTTP 200 para los estados sin datos, usar UTC en las marcas temporales y conservar la última muestra aunque caduque. La temperatura y la velocidad serán `null` cuando el origen no las proporcione.
+
+| Comprobación | Resultado |
+| --- | --- |
+| `PYTHONPATH=/tmp/tello-openapi-validator python3 -m openapi_spec_validator docs/openapi.yaml` con `openapi-spec-validator==0.7.2` | `docs/openapi.yaml: OK`. |
+| Validación directa con `jsonschema.Draft202012Validator` y comprobación de formatos | Ocho ejemplos válidos. Cinco casos inválidos rechazados, incluidos batería superior al 100 %, fecha incompleta y combinaciones incompatibles de estado y muestra. |
+| `git diff --check` | Sin avisos. |
+
+Para repetir la validación del documento fuera de Cloud, instala `openapi-spec-validator==0.7.2` en un entorno virtual Python y ejecuta `python -m openapi_spec_validator docs/openapi.yaml` desde la raíz. La comprobación del documento se complementa con las peticiones del hito HTTP.
+
+## Hito de servicio HTTP (RA4)
+
+Se integró `HttpServer` en el proceso del broker, con consultas locales en `127.0.0.1:8090`. La cola se consulta como una instantánea del gestor de turnos y el historial de consultas simuladas se mantiene en memoria. La telemetría conserva la última muestra y su hora UTC aunque caduque. Las consultas de batería y altura solo salen hacia el simulador local, con un turno activo. El contrato de consulta HTTP se mantiene en [openapi.yaml](openapi.yaml).
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --no-daemon check installDist` | `BUILD SUCCESSFUL`. Seis pruebas pasaron, incluida la de HTTP inicial, método incorrecto y ruta desconocida. |
+| `python3 scripts/prueba-simulacion.py` | Cola y cambio de piloto verificados. El cliente en espera no generó entradas. Las dos consultas aceptadas se registraron en orden. Se observó `active → stale → active`, caducidad del turno tras 60,08 s y cierre del hijo. |
+| Validación de los JSON capturados por el script con `jsonschema.Draft202012Validator` y los esquemas 200 de OpenAPI | Nueve respuestas reales válidas: tres de cola, tres de historial y tres de telemetría. |
+
+### Siguiente hito propuesto
+
+Revisar el servicio desde Windows e IntelliJ y continuar con RA5, comenzando por el diseño de la autenticación y TLS para TCP. Quedan pendientes el historial de órdenes de vuelo y las pruebas con el dispositivo físico, incluida la lectura de temperatura y velocidad.

@@ -1,0 +1,238 @@
+openapi: 3.1.0
+info:
+  title: Tello Mission Control Hub
+  version: 1.0.0
+  description: >-
+    API HTTP de consulta del broker. Expone la cola, el historial y la última
+    telemetría mediante JSON. Las operaciones de control pertenecen al protocolo TCP.
+servers:
+  - url: /
+    description: Origen del servicio HTTP del broker.
+paths:
+  /api/v1/queue:
+    get:
+      operationId: obtenerCola
+      summary: Consultar el turno y la cola FIFO
+      responses:
+        '200':
+          description: Instantánea del piloto y la cola obtenida en la misma lectura.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cola'
+              examples:
+                libre:
+                  value: {pilot: null, waiting: []}
+                conEspera:
+                  value: {pilot: cliente-a, waiting: [cliente-b, cliente-c]}
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+  /api/v1/history:
+    get:
+      operationId: obtenerHistorial
+      summary: Consultar el historial de órdenes ejecutadas
+      responses:
+        '200':
+          description: Órdenes registradas de la más antigua a la más reciente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Historial'
+              examples:
+                vacio:
+                  value: {entries: []}
+                conOrdenes:
+                  value:
+                    entries:
+                      - id: orden-001
+                        clientId: cliente-a
+                        command: 'battery?'
+                        executedAt: '2026-12-13T10:00:00Z'
+                      - id: orden-002
+                        clientId: cliente-b
+                        command: 'height?'
+                        executedAt: '2026-12-13T10:01:00Z'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+  /api/v1/telemetry:
+    get:
+      operationId: obtenerTelemetria
+      summary: Consultar la última muestra disponible
+      responses:
+        '200':
+          description: Estado de la telemetría y última muestra, si existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Telemetria'
+              examples:
+                esperando:
+                  value: {status: waiting, sample: null}
+                simuladorActivo:
+                  value:
+                    status: active
+                    sample:
+                      receivedAt: '2026-12-13T10:02:00Z'
+                      batteryPercent: 100
+                      heightCm: 0
+                      temperatureCelsius: null
+                      velocityMps: null
+                muestraCaducada:
+                  value:
+                    status: stale
+                    sample:
+                      receivedAt: '2026-12-13T10:02:00Z'
+                      batteryPercent: 85
+                      heightCm: 30
+                      temperatureCelsius: {low: 62, high: 65}
+                      velocityMps: {x: 0.1, y: 0, z: 0}
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+components:
+  responses:
+    ErrorInterno:
+      description: Error inesperado al consultar el estado del broker.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INTERNAL_ERROR
+            message: No se pudo consultar el estado del broker.
+  schemas:
+    ClienteId:
+      type: string
+      minLength: 1
+      description: Identificador opaco del cliente. No es un token de vuelo.
+    Cola:
+      type: object
+      additionalProperties: false
+      required: [pilot, waiting]
+      properties:
+        pilot:
+          description: Cliente con el turno activo, o null cuando está libre.
+          anyOf:
+            - $ref: '#/components/schemas/ClienteId'
+            - type: 'null'
+        waiting:
+          type: array
+          uniqueItems: true
+          description: Clientes en espera. El primero de la lista es el siguiente titular.
+          items:
+            $ref: '#/components/schemas/ClienteId'
+    Historial:
+      type: object
+      additionalProperties: false
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          description: >-
+            Orden cronológico ascendente por executedAt. A igual instante se conserva
+            el orden de registro. La lista está vacía si todavía no hay ejecuciones.
+          items:
+            $ref: '#/components/schemas/OrdenEjecutada'
+    OrdenEjecutada:
+      type: object
+      additionalProperties: false
+      required: [id, clientId, command, executedAt]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: Identificador único de la ejecución.
+        clientId:
+          $ref: '#/components/schemas/ClienteId'
+        command:
+          type: string
+          minLength: 1
+          description: Orden ejecutada sin tokens ni credenciales.
+        executedAt:
+          type: string
+          format: date-time
+          pattern: 'Z$'
+          description: Marca de ejecución en UTC.
+    Telemetria:
+      type: object
+      additionalProperties: false
+      required: [status, sample]
+      properties:
+        status:
+          type: string
+          enum: [waiting, active, stale]
+          description: >-
+            waiting indica que aún no hay muestras; active, que la última se recibió
+            hace menos de cinco segundos; stale, que han pasado cinco segundos o más.
+        sample:
+          anyOf:
+            - $ref: '#/components/schemas/Muestra'
+            - type: 'null'
+      if:
+        properties:
+          status:
+            const: waiting
+      then:
+        properties:
+          sample:
+            type: 'null'
+      else:
+        properties:
+          sample:
+            $ref: '#/components/schemas/Muestra'
+    Muestra:
+      type: object
+      additionalProperties: false
+      required: [receivedAt, batteryPercent, heightCm, temperatureCelsius, velocityMps]
+      properties:
+        receivedAt:
+          type: string
+          format: date-time
+          pattern: 'Z$'
+          description: Momento en UTC en el que el broker recibió la muestra.
+        batteryPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        heightCm:
+          type: integer
+          description: Altura en centímetros.
+        temperatureCelsius:
+          description: Temperaturas en grados Celsius. null si no están disponibles.
+          anyOf:
+            - $ref: '#/components/schemas/Temperatura'
+            - type: 'null'
+        velocityMps:
+          description: Componentes de velocidad en metros por segundo. null si no están disponibles.
+          anyOf:
+            - $ref: '#/components/schemas/Velocidad'
+            - type: 'null'
+    Temperatura:
+      type: object
+      additionalProperties: false
+      required: [low, high]
+      properties:
+        low:
+          type: number
+          description: Lectura inferior.
+        high:
+          type: number
+          description: Lectura superior.
+    Velocidad:
+      type: object
+      additionalProperties: false
+      required: [x, y, z]
+      properties:
+        x: {type: number}
+        y: {type: number}
+        z: {type: number}
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          const: INTERNAL_ERROR
+        message:
+          type: string
+          minLength: 1

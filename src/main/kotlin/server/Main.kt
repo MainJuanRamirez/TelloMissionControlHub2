@@ -2,50 +2,37 @@ package server
 
 import drone.DroneDetector
 import simulator.ProcessManager
-import java.util.concurrent.TimeUnit
 
-fun main() {
-
+fun main(args: Array<String>) {
     println("Tello Mission Control Hub")
     println("Iniciando servidor...")
 
-    val detector = DroneDetector()
-    val processManager = ProcessManager()
-
-    if (detector.isRealDroneAvailable()) {
-
+    if ("--simulated" !in args && DroneDetector().isRealDroneAvailable()) {
         println("Tello real detectado")
         println("Modo real")
+        BrokerServer().start()
+        return
+    }
 
-    } else {
+    println("Modo simulación")
+    val processManager = ProcessManager()
+    val simulator = processManager.startSimulator()
+    val runtime = Runtime.getRuntime()
+    val shutdownHook = Thread({
+        println("Cerrando servidor...")
+        processManager.stopSimulator(simulator)
+    }, "cierre-simulador")
+    runtime.addShutdownHook(shutdownHook)
 
-        println("Tello real no disponible")
-        println("Modo simulación")
-
-        val simulator = processManager.startSimulator()
-
+    try {
         println("PID del simulador: ${simulator.pid()}")
-
-        Runtime.getRuntime().addShutdownHook(
-
-            Thread {
-
-                println("Cerrando servidor...")
-
-                processManager.stopSimulator(simulator)
-
-            }
-        )
-
-        // Prueba temporal de 5 segundos
-        if (simulator.waitFor(5, TimeUnit.SECONDS)) {
-
-            println("El simulador ha finalizado con código: ${simulator.exitValue()}")
-
-        } else {
-
-            println("Finalizando prueba del servidor...")
-
+        BrokerServer(simulated = true).start()
+    } finally {
+        processManager.stopSimulator(simulator)
+        try {
+            runtime.removeShutdownHook(shutdownHook)
+        } catch (_: IllegalStateException) {
+            // Si la JVM ya se está cerrando, el hook puede estar en ejecución.
         }
     }
 }
