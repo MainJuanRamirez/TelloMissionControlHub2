@@ -47,7 +47,7 @@ La entrada `bat:85;h:0;` representa un 85 % de batería y una altura de 0 cm. El
 
 En [DronUDP](https://github.com/osorcom/DronUDP/blob/daffd88eb42145ea985ca5283fb19e661a29f564/src/main/kotlin/cat/inslaferreria/TelloClient.kt) se observó el patrón de enviar un datagrama y limitar la espera de la respuesta con `soTimeout`. En este proyecto la detección usa ese patrón; el receptor de telemetría usa su espera corta para volver a comprobar la cancelación.
 
-Para la memoria de 5–8 páginas, resumid esta guía en arquitectura, protocolos, decisiones sobre concurrencia y seguridad, instalación y evidencias. Añadid el contrato OpenAPI cuando se trabaje RA4.
+Para la memoria de 5–8 páginas, resumid esta guía en arquitectura, protocolos, decisiones sobre concurrencia y seguridad, instalación y evidencias. Incluid el contrato OpenAPI en la sección de protocolos.
 
 ## Arranque y cierre del hito simulado
 
@@ -78,3 +78,25 @@ Ante un cierre normal de la JVM, el shutdown hook pide al proceso hijo que termi
 1. **¿Por qué aparece telemetría aunque nadie escriba?** El hilo de la consola puede estar bloqueado en la lectura del teclado mientras el hilo principal del cliente sigue leyendo la conexión. El servidor envía los eventos por esa misma conexión sin esperar una petición del cliente.
 2. **¿Por qué se comprueba que desaparece el PID?** Una línea de consola solo confirma que se pasó por una parte del código. La comprobación del PID verifica que el proceso hijo realmente terminó después de señalizar al padre.
 3. **¿Por qué tienen tiempos de espera diferentes la detección y el simulador?** La detección espera una respuesta concreta hasta dos segundos. El simulador vuelve de `receive` cada 200 ms cuando no llegan consultas, para que el mismo bucle pueda mantener el envío periódico.
+
+
+## Cómo se comprueban las caducidades
+
+La [prueba de integración](../scripts/prueba-simulacion.py) deja caducar el turno del cliente B sin que nadie envíe `RELEASE_TURN` durante ese turno. Mientras tanto, ambos clientes envían `PING` para evitar que el broker cierre las conexiones a los 30 segundos sin solicitudes. Si el turno se reasigna aunque ambas conexiones sigan abiertas, se ha probado la caducidad del turno y no la desconexión de su titular. Al recibir A su segundo `EVENT:TURN_ACTIVE`, el antiguo titular B intenta liberar y debe recibir `ERROR:NOT_ACTIVE`.
+
+Para probar la telemetría, el script pausa solo la JVM hija en Linux con SIGSTOP. El broker y los clientes siguen ejecutándose. Tras cinco segundos sin muestras, el watchdog debe registrar el estado caducado. El bloque `finally` reanuda el hijo con SIGCONT incluso si falla la comprobación. Cuando el broker recibe otra muestra, el watchdog vuelve a registrar que la telemetría está activa. El ensayo comprueba el aviso y la recuperación del flujo.
+
+
+## Contrato de consultas HTTP (RA4)
+
+El [contrato OpenAPI](openapi.yaml) define qué solicita el cliente y cómo responde el broker. El enunciado pide diseñarlo antes de integrar `HttpServer` en el mismo proceso. Las consultas son `GET` y devuelven JSON. El contrato usa una URL base relativa para que se pueda elegir el puerto al configurar el servidor.
+
+| Consulta | Respuesta y origen previsto |
+| --- | --- |
+| `/api/v1/queue` | `pilot` identifica al titular y vale `null` si el turno está libre. `waiting` es la cola FIFO, con el próximo titular primero. La implementación deberá leer ambos campos bajo el mismo Mutex del gestor de turnos, para que correspondan al mismo instante. |
+| `/api/v1/history` | `entries` empieza vacío y contiene las órdenes ejecutadas de la más antigua a la más reciente. Cada registro tendrá identificador de ejecución, identificador de cliente, orden y hora UTC. Las credenciales y los tokens quedan fuera de la respuesta. Falta crear el registro de ejecuciones. |
+| `/api/v1/telemetry` | `status` vale `waiting`, `active` o `stale`. Antes de recibir datos, `sample` vale `null`. Al caducar la muestra se sigue devolviendo con su fecha original. La hora UTC permite situar una muestra; el reloj monotónico del watchdog mide su antigüedad. |
+
+La batería se expresa en porcentaje y la altura en centímetros. El contrato fija temperaturas en grados Celsius y velocidad por ejes en metros por segundo. El simulador actual publica batería y altura, de modo que temperatura y velocidad aparecen como `null` cuando faltan. En la implementación quedará por verificar la unidad recibida del dispositivo y convertirla a la unidad del contrato cuando corresponda.
+
+Una consulta sin datos devuelve HTTP 200 con la lista vacía o con el estado `waiting`, según el caso. HTTP 500 indica un fallo inesperado del broker y usa un cuerpo JSON común. Los ejemplos del YAML ilustran ambos casos. La validación del contrato comprueba el documento y sus ejemplos; la conformidad de las respuestas reales se comprobará al implementar el servicio.
