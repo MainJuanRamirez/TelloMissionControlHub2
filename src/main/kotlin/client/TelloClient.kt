@@ -5,6 +5,7 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.GeneralSecurityException
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLSocket
 import kotlin.system.exitProcess
 import security.AccountStore
@@ -44,7 +45,9 @@ fun main() {
                 socket.soTimeout = 0
                 println("Autenticación correcta.")
 
-                println("Conectado al broker. Escribe PING, REQUEST_TURN, RELEASE_TURN o QUIT.")
+                println("Conectado al broker. Escribe REQUEST_TURN para pedir el turno o QUIT para salir.")
+                // El hilo que lee los avisos deja aquí el código para el hilo que envía comandos.
+                val turnToken = AtomicReference<String?>(null)
 
                 // La consola puede seguir esperando entrada tras un cierre del servidor.
                 thread(isDaemon = true, name = "entrada-cliente") {
@@ -53,7 +56,18 @@ fun main() {
                             val command = console.readLine()?.trim() ?: "QUIT"
                             if (command.isEmpty()) continue
 
-                            writer.write(command)
+                            val outgoing = when (command) {
+                                "COMMAND:battery?", "COMMAND:height?" -> {
+                                    val token = turnToken.get()
+                                    if (token == null) command else "$command;TOKEN:$token"
+                                }
+                                "RELEASE_TURN" -> {
+                                    turnToken.set(null)
+                                    command
+                                }
+                                else -> command
+                            }
+                            writer.write(outgoing)
                             writer.newLine()
                             writer.flush()
                             if (command == "QUIT") break
@@ -65,7 +79,15 @@ fun main() {
 
                 // La red se lee continuamente, aunque nadie escriba en la consola.
                 reader.useLines { messages ->
-                    messages.forEach(::println)
+                    messages.forEach { message ->
+                        if (message.startsWith("EVENT:TURN_ACTIVE;TOKEN:")) {
+                            turnToken.set(message.substringAfter(";TOKEN:"))
+                            // Mostramos el aviso al usuario, sin volcar el código en la consola.
+                            println("EVENT:TURN_ACTIVE")
+                        } else {
+                            println(message)
+                        }
+                    }
                 }
             }
         }

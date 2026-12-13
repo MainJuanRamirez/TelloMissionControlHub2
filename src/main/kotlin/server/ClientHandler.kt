@@ -62,9 +62,10 @@ class ClientHandler(
 
                     val notifications = launch {
                         try {
-                            turnManager.activeTurn.collect { activeUser ->
-                                if (activeUser == userId) {
-                                    sendLine("EVENT:TURN_ACTIVE")
+                            turnManager.activeTurn.collect { grant ->
+                                if (grant?.userId == userId) {
+                                    // El código del turno viaja solo a la conexión que lo ha recibido.
+                                    sendLine("EVENT:TURN_ACTIVE;TOKEN:${grant.token}")
                                 }
                             }
                         } catch (e: IOException) {
@@ -108,12 +109,13 @@ class ClientHandler(
                                     }
                                 }
 
-                                "COMMAND:battery?", "COMMAND:height?" ->
+                                "QUIT" -> "BYE"
+                                else -> if (message.startsWith("COMMAND:")) {
                                     queries?.execute(userId, message.removePrefix("COMMAND:"))
                                         ?: "ERROR:UNKNOWN_COMMAND"
-
-                                "QUIT" -> "BYE"
-                                else -> "ERROR:UNKNOWN_COMMAND"
+                                } else {
+                                    "ERROR:UNKNOWN_COMMAND"
+                                }
                             }
 
                             sendLine(response)

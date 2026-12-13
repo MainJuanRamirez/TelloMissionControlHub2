@@ -1,29 +1,33 @@
 // Decide qué cliente tiene el turno y cuál entra después, por orden de llegada.
 package server
 
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 
 data class TurnSnapshot(val pilot: String?, val waiting: List<String>)
 
-class TurnManager(turnDurationMillis: Long = 60_000) {
+// El titular y su permiso se publican juntos. Cada concesión tiene un permiso nuevo.
+class TurnGrant(val userId: String, val token: UUID, val startedAtNanos: Long)
+
+class TurnManager(
+    turnDurationMillis: Long = 60_000,
+    private val nowNanos: () -> Long = System::nanoTime
+) {
 
     // Este cerrojo deja que una sola tarea compruebe o cambie la cola a la vez.
     private val mutex = Mutex()
     private val waitingQueue = ArrayDeque<String>()
     private val turnDurationNanos = TimeUnit.MILLISECONDS.toNanos(turnDurationMillis)
 
-    private val _activeTurn = MutableStateFlow<String?>(null)
+    private val _activeTurn = MutableStateFlow<TurnGrant?>(null)
     val activeTurn = _activeTurn.asStateFlow()
 
     private val activeUser: String?
-        get() = _activeTurn.value
-
-    private var turnStartedAt = 0L
+        get() = _activeTurn.value?.userId
 
     suspend fun requestTurn(userId: String): Int = mutex.withLock {
         expireLocked()
@@ -74,9 +78,15 @@ class TurnManager(turnDurationMillis: Long = 60_000) {
         TurnSnapshot(activeUser, waitingQueue.toList())
     }
 
-    suspend fun executeIfActive(userId: String, action: () -> String): String? = mutex.withLock {
+    suspend fun executeIfAuthorized(userId: String, token: UUID?, action: () -> String): String = mutex.withLock {
         expireLocked()
-        if (activeUser == userId) action() else null
+        val grant = _activeTurn.value
+        // Tener una copia del token de otra persona no da derecho a usar su turno.
+        when {
+            grant == null || grant.userId != userId -> "ERROR:NOT_ACTIVE"
+            grant.token != token -> "ERROR:INVALID_TOKEN"
+            else -> action()
+        }
     }
 
     suspend fun getActiveUser(): String? = mutex.withLock {
@@ -97,16 +107,15 @@ class TurnManager(turnDurationMillis: Long = 60_000) {
 
     // Se llama con el cerrojo puesto. Al vencer el plazo, pasa el primero de la cola.
     private fun expireLocked() {
-        if (activeUser != null &&
-            System.nanoTime() - turnStartedAt >= turnDurationNanos
-        ) {
+        val grant = _activeTurn.value ?: return
+        if (nowNanos() - grant.startedAtNanos >= turnDurationNanos) {
             grantTurnLocked(waitingQueue.removeFirstOrNull())
         }
     }
 
     private fun grantTurnLocked(userId: String?) {
-        turnStartedAt = System.nanoTime()
-        _activeTurn.value = userId
+        // Al cambiar el turno desaparece el permiso anterior, incluso si vuelve la misma persona.
+        _activeTurn.value = userId?.let { TurnGrant(it, UUID.randomUUID(), nowNanos()) }
     }
 
 }

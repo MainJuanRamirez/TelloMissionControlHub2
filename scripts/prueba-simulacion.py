@@ -300,6 +300,9 @@ def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
         usuario_b.enviar("COMMAND:battery?")
         usuario_b.esperar("ERROR:NOT_ACTIVE")
         assert consultar("history") == {"entries": []}
+        usuario_a.enviar("COMMAND:battery?;TOKEN:00000000-0000-0000-0000-000000000000")
+        usuario_a.esperar("ERROR:INVALID_TOKEN")
+        assert consultar("history") == {"entries": []}
         usuario_a.enviar("COMMAND:battery?")
         usuario_a.esperar("RESULT:100")
         usuario_a.enviar("COMMAND:height?")

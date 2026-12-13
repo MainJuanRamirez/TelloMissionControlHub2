@@ -1,92 +1,73 @@
 # Tello Mission Control Hub
 
-Proyecto de DAM (M490) en Kotlin/JVM. Un servidor intermediario coordina el turno de varios clientes y distribuye la telemetría de un Tello. El primer hito se prueba con el simulador local.
+El proyecto deja que dos personas compartan un dron por turnos. Para la demo, el servidor arranca un dron simulado y los clientes ven su batería y altura. Puedes probarlo en tu ordenador sin tener el Tello a mano.
 
-- [Guía técnica y recorridos](docs/guia-tecnica.md)
-- [Seguimiento por RA y evidencias](docs/seguimiento.md)
-- [Contrato OpenAPI de las consultas HTTP](docs/openapi.yaml)
-- [Diseño de autenticación, TLS y tokens TCP](docs/diseno-seguridad-tcp.md)
+> **¿No ves los comentarios en GitHub?** En la lista de ramas elige [`feature/arranque-simulado`](https://github.com/MainJuanRamirez/TelloMissionControlHub2/tree/feature/arranque-simulado). Si tienes el proyecto en IntelliJ, actualiza esa misma rama y abre los archivos enlazados en [Dónde leer el código](#dónde-leer-el-código).
 
-## Requisitos
+## Arrancar en Windows desde IntelliJ
 
-JDK 21, IntelliJ IDEA para trabajar desde el IDE y acceso a los repositorios de Gradle en la primera instalación. Gradle Wrapper fija Gradle 9.6.0.
+Necesitas **JDK 21**. Abre en IntelliJ la carpeta que contiene `Tello.cmd` y entra en **Terminal**. Los comandos de esta guía se escriben en esa pestaña.
 
-## Configurar TLS para el broker y el cliente
+### 1. Preparar la demo una vez
 
-El puerto TCP 5000 usa TLS incluso en modo simulado. Antes de arrancar, genera `broker.p12` y `confianza.p12` con los comandos del [diseño de seguridad](docs/diseno-seguridad-tcp.md#1-establecer-el-canal-tls). El certificado debe incluir `127.0.0.1` porque es la dirección que usa el cliente.
+```powershell
+.\Tello.cmd preparar
+```
 
-| Proceso | Variables que necesita |
+El programa te pide tres contraseñas que eliges tú: una para proteger los certificados y una para cada cuenta, `alumno-a` y `alumno-b`. Al escribirlas no aparecen caracteres en pantalla. El comando prepara todo fuera del repositorio, en la carpeta `.tello-mission-control` de tu usuario de Windows. Si vuelves a ejecutarlo, compila el código actualizado y reutiliza las cuentas existentes.
+
+### 2. Abrir el servidor
+
+```powershell
+.\Tello.cmd servidor
+```
+
+Introduce la **contraseña de los certificados**. Cuando aparezca `Esperando conexiones...`, deja esa pestaña abierta. El servidor ya ha arrancado el simulador.
+
+### 3. Abrir dos clientes y probar un turno
+
+Abre una **pestaña nueva** con el botón **+** de Terminal y ejecuta:
+
+```powershell
+.\Tello.cmd cliente
+```
+
+Introduce la contraseña de los certificados y después el usuario `alumno-a` y su contraseña. Cuando veas `WELCOME`, puedes esperar a que lleguen las líneas con batería y altura. Abre otra pestaña y repite el paso con `alumno-b`.
+
+| Escribe esto | Qué verás |
 | --- | --- |
-| Broker | `TELLO_TLS_KEYSTORE` con la ruta absoluta de `broker.p12` y `TELLO_TLS_KEYSTORE_PASSWORD` con su contraseña. |
-| Cliente | `TELLO_TLS_TRUSTSTORE` con la ruta absoluta de `confianza.p12` y `TELLO_TLS_TRUSTSTORE_PASSWORD` con su contraseña. |
+| `REQUEST_TURN` en la pestaña de `alumno-a` | `TURN_GRANTED` y `EVENT:TURN_ACTIVE`. Ya tiene el turno. |
+| `REQUEST_TURN` en la pestaña de `alumno-b` | `WAITING:1`. Es el primero de la cola. |
+| `COMMAND:battery?` en la pestaña de `alumno-a` | `RESULT:100`. El cliente adjunta el token del turno automáticamente. |
+| `RELEASE_TURN` en la pestaña de `alumno-a` | La pestaña de `alumno-b` muestra `EVENT:TURN_ACTIVE`. |
 
-En IntelliJ, introduce las variables de cada proceso en **Environment variables** dentro de su configuración de ejecución local. En terminal, exporta cada par en la sesión que vaya a arrancar ese programa. Por ejemplo, para el broker:
+El turno dura 60 segundos. Si una pestaña del cliente se cierra tras 30 segundos sin escribir, ábrela de nuevo; durante la demo puedes escribir `PING` para mantenerla conectada.
 
-```bash
-export TELLO_TLS_KEYSTORE="/ruta/local/broker.p12"
-read -rs -p "Contraseña de broker.p12: " TELLO_TLS_KEYSTORE_PASSWORD
-export TELLO_TLS_KEYSTORE_PASSWORD
-```
+Escribe `QUIT` para cerrar cada cliente. Para cerrar la demo, pulsa **Ctrl+C** en la pestaña del servidor. Si quieres consultar quién tiene el turno desde otra pestaña, usa `Invoke-RestMethod http://127.0.0.1:8090/api/v1/queue`.
 
-En PowerShell:
+## Dónde leer el código
 
-```powershell
-$env:TELLO_TLS_KEYSTORE = "C:\ruta\local\broker.p12"
-$env:TELLO_TLS_KEYSTORE_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de broker.p12' -AsSecureString)).Password
-```
+Sigue este orden. Los comentarios están dentro de los archivos y explican el paso que vas a ver cuando ejecutas la demo.
 
-Para el cliente, usa sus dos variables y la ruta y contraseña de `confianza.p12`. Conserva los archivos PKCS#12 y las contraseñas fuera de Git. Al conectar, el cliente muestra el protocolo negociado, por ejemplo `Canal seguro establecido (TLSv1.3).`.
+1. [Main.kt](src/main/kotlin/server/Main.kt) elige el modo simulado, arranca el simulador y lo detiene al cerrar.
+2. [TelloClient.kt](src/main/kotlin/client/TelloClient.kt) envía lo que escribes y recibe los avisos del servidor. Guarda el token del turno sin mostrarlo en pantalla.
+3. [ClientHandler.kt](src/main/kotlin/server/ClientHandler.kt) comprueba el inicio de sesión y responde a cada cliente.
+4. [TurnManager.kt](src/main/kotlin/server/TurnManager.kt) lleva la lista de espera y cambia el permiso cada vez que cambia el turno.
+5. [TelloSimulator.kt](src/main/kotlin/simulator/TelloSimulator.kt) fabrica la muestra de batería y altura que ves llegar al cliente.
 
-## Crear las cuentas de prueba
+## Si un paso falla
 
-Primero genera la distribución con `bash ./gradlew installDist` en Linux o `.\gradlew.bat installDist` en Windows. Desde una terminal interactiva y con Java 21 en la ruta de búsqueda, ejecuta:
+| Mensaje o problema | Qué comprobar |
+| --- | --- |
+| Java no se encuentra o la versión es incorrecta | Usa JDK 21 y comprueba su versión con `java -version` en la terminal de IntelliJ. |
+| `Primero ejecuta Tello.cmd preparar` | Vuelve al paso 1 desde la carpeta del proyecto. |
+| La contraseña de los certificados es incorrecta | Es la que elegiste en el paso 1 antes de crear `alumno-a` y `alumno-b`. |
+| Se rechaza la conexión | Abre primero el servidor y espera a que diga `Esperando conexiones...`. |
+| Se rechaza el inicio de sesión | Usa `alumno-a` o `alumno-b` con su propia contraseña de cuenta. |
+| El puerto está ocupado | Cierra la demo anterior en la pestaña donde la arrancaste y vuelve a abrir el servidor. |
 
-```text
-java -cp "build/install/TelloMissionControlHub/lib/*" security.CreateAccountsKt "/ruta/local/cuentas.json" alumno-a alumno-b
-```
+## Pruebas y documentación del proyecto
 
-Sustituye la ruta por la de una carpeta existente fuera del repositorio. La herramienta pide una contraseña por cuenta sin mostrar lo que escribes. Crea un archivo nuevo con los resúmenes y sus sales y rechaza sobrescribir uno existente. Configura `TELLO_ACCOUNTS_FILE` con esa ruta en el proceso **broker**.
-
-Si ejecutas el cliente directamente en una terminal, te pedirá usuario y contraseña. Desde IntelliJ o `runClient` de Gradle, configura `TELLO_USERNAME` y `TELLO_PASSWORD` en la ejecución local del **cliente** si no hay una consola interactiva. Evita guardar esas variables en una configuración de ejecución compartida. En Linux puedes ejecutar el cliente directamente con `java -cp "build/install/TelloMissionControlHub/lib/*" client.TelloClientKt` para usar la entrada de contraseña sin eco. Tras verificar TLS y las credenciales, verás `Autenticación correcta.` y `WELCOME`.
-
-## Arrancar en IntelliJ IDEA
-
-1. Abre la raíz como proyecto Gradle. Selecciona JDK 21 en la configuración del proyecto y en **Gradle JVM**. Selecciona el Wrapper como distribución de Gradle.
-2. Crea una configuración **Kotlin** con la clase principal `server.MainKt` (archivo [Main.kt](src/main/kotlin/server/Main.kt)), el classpath del módulo principal y el argumento `--simulated`. Ejecuta esa configuración. El broker inicia la JVM hija por sí solo.
-3. Ejecuta `client.TelloClientKt` desde [TelloClient.kt](src/main/kotlin/client/TelloClient.kt). Espera `WELCOME` y al menos dos líneas `EVENT:TELEMETRY;bat=100;h=0` sin escribir nada. Usa `QUIT` para cerrar el cliente.
-4. Para verificar el cierre normal en Windows, ejecuta el lanzador de terminal que aparece abajo, pulsa **Ctrl+C** y comprueba el PID como se indica en el seguimiento. El botón **Stop** del IDE puede terminar la JVM de forma abrupta según la configuración.
-
-## Arrancar desde terminal
-
-Desde la raíz, en dos terminales. Deja libres TCP 5000 y 8090 y UDP 8889 y 8890 y ejecuta primero el broker.
-
-**Windows PowerShell**
-
-```powershell
-.\gradlew.bat installDist
-.\build\install\TelloMissionControlHub\bin\TelloMissionControlHub.bat --simulated
-```
-
-En la otra terminal, `.\gradlew.bat --console=plain runClient`.
-
-**Linux**
-
-```bash
-bash ./gradlew installDist
-./build/install/TelloMissionControlHub/bin/TelloMissionControlHub --simulated
-```
-
-En la otra terminal, `bash ./gradlew --console=plain runClient`. Escribe `REQUEST_TURN`, `RELEASE_TURN`, `PING` o `QUIT` en la consola del cliente. Si se omite `--simulated`, el arranque consulta primero si hay un Tello disponible.
-
-## Pruebas
-
-- Windows: `.\gradlew.bat check`.
-- Linux: `bash ./gradlew check`.
-- Recorrido integrado en Linux: con JDK 21 en `JAVA_HOME` o en `PATH`, crea la distribución con `bash ./gradlew installDist` y ejecuta `python3 scripts/prueba-simulacion.py`. La prueba necesita los cuatro puertos locales libres y el `keytool` del JDK 21. Crea y borra sus propios certificados y cuentas temporales. Lanza el broker y dos clientes, comprueba los eventos, espera la caducidad real del turno de 60 s, pausa y reanuda el simulador para verificar el watchdog y comprueba el cierre del hijo con SIGTERM. Reserva unos 70 segundos para el recorrido.
-
-
-## Consultar la API HTTP
-
-Con el broker iniciado, abre otra terminal. En Windows, usa `Invoke-RestMethod http://127.0.0.1:8090/api/v1/queue`. En Linux, usa `curl --fail http://127.0.0.1:8090/api/v1/queue`. Cambia `queue` por `history` o `telemetry` para consultar los otros recursos del contrato.
-
-Para ver el historial con datos, en el cliente TCP simulado envía `REQUEST_TURN` y, cuando recibas `TURN_GRANTED`, envía `COMMAND:battery?` y `COMMAND:height?`. Verás `RESULT:100` y `RESULT:0cm`. Consulta de nuevo `/api/v1/history`. Las entradas duran mientras esté en marcha el broker.
+- En Windows, ejecuta `.\gradlew.bat check` para las pruebas automáticas de Kotlin.
+- [Guía técnica](docs/guia-tecnica.md), [seguimiento y resultados](docs/seguimiento.md), [contrato OpenAPI](docs/openapi.yaml) y [diseño de seguridad](docs/diseno-seguridad-tcp.md).
+- [Arranque manual y pruebas de Linux](docs/guia-tecnica.md#arranque-manual-y-pruebas-de-integración). Linux se usa para la validación del entorno Cloud, incluida la prueba que pausa el simulador. Para usar la demo en Windows basta con los pasos de arriba.

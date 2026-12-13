@@ -103,6 +103,15 @@ El cliente envía la identificación una vez verificado el certificado TLS. El b
 | `python3 scripts/prueba-simulacion.py` | Dos clientes válidos y seis intentos rechazados: comando anticipado, contraseña incorrecta, cuenta desconocida, JSON inválido, línea demasiado larga y línea incompleta. Pasaron los recorridos de cola, historial, telemetría y cierre. |
 | Validación de los JSON capturados por el script con `jsonschema.Draft202012Validator` | Nueve respuestas HTTP siguieron cumpliendo los esquemas de OpenAPI. |
 
-### Siguiente hito propuesto
+## Hito de token de turno y demostración en Windows
 
-Conceder y revocar el UUID de turno según el [diseño de RA5](diseno-seguridad-tcp.md). Queda pendiente ejecutar el alta y el inicio de sesión desde Windows e IntelliJ.
+El permiso del turno se concede a una conexión concreta. El cliente recibe el UUID por TLS, lo adjunta a las consultas simuladas y solo muestra el aviso de turno activo. El broker rechaza los UUID incorrectos, caducados y de otro cliente antes de consultar por UDP. Los comentarios del [gestor](../src/main/kotlin/server/TurnManager.kt), del [cliente](../src/main/kotlin/client/TelloClient.kt) y del [manejador TCP](../src/main/kotlin/server/ClientHandler.kt) explican el recorrido dentro del propio código.
+
+El [README](../README.md) empieza ahora con la ruta de Windows desde la terminal de IntelliJ. `Tello.cmd` llama al lanzador Kotlin, que prepara los certificados y las cuentas fuera de Git y arranca los procesos con las rutas necesarias. La integración con señales de Linux queda como referencia de pruebas en la guía técnica.
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon check installDist` | `BUILD SUCCESSFUL`. Ocho pruebas sin fallos, incluida la revocación por caducidad, liberación y desconexión. |
+| `python3 scripts/prueba-simulacion.py` | Un token incorrecto produjo `ERROR:INVALID_TOKEN` sin registrar una consulta. Las consultas con el código correcto devolvieron batería y altura. Pasaron la caducidad, la telemetría y el cierre. |
+| Respuestas HTTP capturadas por la integración | Diez respuestas cumplen los esquemas de OpenAPI. |
+| Entradas `preparar`, `servidor` y `cliente` del lanzador Kotlin, probadas desde una terminal de Linux | Se crearon y reutilizaron los archivos de la demo. Se inició sesión, se obtuvo `RESULT:100` y Ctrl+C cerró el simulador. La ejecución de `Tello.cmd` y de IntelliJ en Windows queda pendiente. |

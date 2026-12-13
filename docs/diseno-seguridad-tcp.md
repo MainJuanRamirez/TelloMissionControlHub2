@@ -1,6 +1,6 @@
 # Diseño de autenticación y TLS para TCP (RA5)
 
-Este documento conserva el diseño de RA5. En `212c609`, el broker y su cliente todavía usaban TCP local sin TLS. La sección de TLS ya se integró en el código y se verifica en la [prueba de integración](../scripts/prueba-simulacion.py). La autenticación de cuentas también está implementada. El token sigue pendiente. La prueba aislada de JDK continúa disponible para comprobar los dos almacenes por separado.
+Este documento conserva el diseño de RA5. En `212c609`, el broker y su cliente todavía usaban TCP local sin TLS. La sección de TLS ya se integró en el código y se verifica en la [prueba de integración](../scripts/prueba-simulacion.py). La autenticación de cuentas y la comprobación del token para consultas al simulador también están implementadas. La prueba aislada de JDK continúa disponible para comprobar los dos almacenes por separado.
 
 ## Qué protege cada pieza
 
@@ -51,9 +51,9 @@ La cuenta identifica a la persona y la sesión identifica a una conexión. Las l
 
 ## 3. Conceder y revocar el token de turno
 
-Una conexión autenticada empieza como observadora y mantiene acceso a los avisos del broker. `REQUEST_TURN` conserva la cola FIFO. Cada nueva concesión crea un UUID distinto. La concesión incluye el identificador de conexión, el token y el inicio medido con reloj monotónico. El manejador enviará el token solo al titular mediante `EVENT:TURN_ACTIVE;TOKEN:<uuid>`. El cliente conservará ese valor en memoria. Si responde, `TURN_GRANTED` sigue indicando que la petición obtuvo el turno; el cliente espera el evento para disponer del token.
+Una conexión autenticada empieza como observadora y mantiene acceso a los avisos del broker. `REQUEST_TURN` conserva la cola FIFO. Cada nueva concesión crea un UUID distinto. La concesión incluye el identificador de conexión, el token y el inicio medido con reloj monotónico. El manejador envía el token solo al titular mediante `EVENT:TURN_ACTIVE;TOKEN:<uuid>`. El cliente conservará ese valor en memoria. Si responde, `TURN_GRANTED` sigue indicando que la petición obtuvo el turno; el cliente espera el evento para disponer del token.
 
-En la migración del simulador, el cliente enviará, por ejemplo, `COMMAND:battery?;TOKEN:<uuid>`. El servidor validará bajo el Mutex que la concesión pertenece a esa conexión, sigue vigente y coincide con el UUID recibido. Después comprobará que la operación está admitida antes de enviarla al simulador. Solo las ejecuciones correctas entrarán en el historial y llevarán el nombre de la consulta sin el sufijo del token.
+En la demo, el cliente adjunta el token automáticamente al escribir `COMMAND:battery?` y envía al servidor, por ejemplo, `COMMAND:battery?;TOKEN:<uuid>`. El servidor validará bajo el Mutex que la concesión pertenece a esa conexión, sigue vigente y coincide con el UUID recibido. Después comprobará que la operación está admitida antes de enviarla al simulador. Solo las ejecuciones correctas entrarán en el historial y llevarán el nombre de la consulta sin el sufijo del token.
 
 Al liberar el turno, desconectarse o cumplir los 60 segundos, el gestor invalida la concesión y concede otra al siguiente cliente. El nuevo titular recibe un UUID nuevo aunque se trate de la misma cuenta. Verificar identidad, vencimiento y token en el mismo estado evita que una revocación entre dos lecturas independientes deje pasar una consulta antigua.
 
@@ -68,8 +68,8 @@ La [prueba aislada](../scripts/PruebaTls.java) abre un puerto local temporal, ne
 | Cliente del proyecto con certificado válido y dirección incluida en SAN | Verificado en Linux. Ambos clientes negociaron TLS 1.3 y recibieron `WELCOME`. |
 | Cliente sin el certificado de confianza, nombre distinto o conexión en texto plano | Verificado en Linux. El canal se rechazó antes de intercambiar mensajes de aplicación. |
 | Contraseña válida, inválida y comando anticipado | Verificado en Linux. Solo las credenciales válidas habilitaron turnos y telemetría. |
-| Usuario en espera, titular con token correcto y otra conexión que intenta reutilizarlo | Solo la conexión titular con la concesión vigente puede consultar el simulador. |
-| Liberación, caducidad y desconexión | El token anterior deja de servir. El siguiente cliente recibe un UUID diferente. |
-| Consulta del historial HTTP | La entrada contiene la consulta aceptada y su identificador de cliente; el token no aparece. |
+| Usuario en espera, titular con token correcto y otra conexión que intenta reutilizarlo | Verificado en Linux con pruebas de turno y consultas simuladas. El servidor exige tanto la identidad de la conexión como el token de su concesión. |
+| Liberación, caducidad y desconexión | Verificado en pruebas de Kotlin. El token anterior deja de servir y la siguiente concesión recibe un UUID diferente. |
+| Consulta del historial HTTP | Las pruebas integradas comprobaron que una consulta rechazada no entra en el historial y que las aceptadas conservan su formato sin token. |
 
 Al implementar estos casos, repetid la prueba de integración con dos cuentas de laboratorio y conservad los resultados sin secretos. En Windows, comprobad también las rutas de ambos almacenes desde IntelliJ. La revisión de equipo puede usar dos preguntas: qué diferencia hay entre el certificado y el token, y qué comprueba el Mutex justo antes de una consulta.
