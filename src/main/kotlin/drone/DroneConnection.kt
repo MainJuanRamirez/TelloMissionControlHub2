@@ -9,15 +9,16 @@ import java.io.Closeable
 
 class DroneConnection(
     private val host: String = "192.168.10.1",
-    private val port: Int = 8889
+    private val port: Int = 8889,
+    responseTimeoutMillis: Int = 2_000
 ) : Closeable {
 
     private val address = InetAddress.getByName(host)
     private val socket = DatagramSocket()
 
     init {
-        // UDP no promete respuesta. Volvemos con un error si pasan dos segundos.
-        socket.soTimeout = 2000
+        // UDP no promete respuesta. Esta espera limita cuánto nos quedamos escuchando.
+        socket.soTimeout = responseTimeoutMillis
         socket.connect(address, port)
     }
 

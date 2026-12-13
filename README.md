@@ -45,6 +45,10 @@ El turno dura 60 segundos. Si una pestaña del cliente se cierra tras 30 segundo
 
 Escribe `QUIT` para cerrar cada cliente. Para cerrar la demo, pulsa **Ctrl+C** en la pestaña del servidor. Si quieres consultar quién tiene el turno desde otra pestaña, usa `Invoke-RestMethod http://127.0.0.1:8090/api/v1/queue`.
 
+### Ver despegar y aterrizar el simulador
+
+Con el turno activo, escribe `COMMAND:takeoff`. Verás `RESULT:ok` y la altura del simulador subirá a 50 cm. Escribe `COMMAND:land` para volver a 0 cm. Si el servidor pierde las muestras durante el despegue, mantiene la cola en pausa hasta que el simulador confirme el aterrizaje.
+
 ## Dónde leer el código
 
 Sigue este orden. Los comentarios están dentro de los archivos y explican el paso que vas a ver cuando ejecutas la demo.
@@ -53,7 +57,7 @@ Sigue este orden. Los comentarios están dentro de los archivos y explican el pa
 2. [TelloClient.kt](src/main/kotlin/client/TelloClient.kt) envía lo que escribes y recibe los avisos del servidor. Guarda el token del turno sin mostrarlo en pantalla.
 3. [ClientHandler.kt](src/main/kotlin/server/ClientHandler.kt) comprueba el inicio de sesión y responde a cada cliente.
 4. [TurnManager.kt](src/main/kotlin/server/TurnManager.kt) lleva la lista de espera y cambia el permiso cada vez que cambia el turno.
-5. [TelloSimulator.kt](src/main/kotlin/simulator/TelloSimulator.kt) fabrica la muestra de batería y altura que ves llegar al cliente.
+5. [TelloSimulator.kt](src/main/kotlin/simulator/TelloSimulator.kt) mantiene la altura de la demo. [SimulatorFlight.kt](src/main/kotlin/server/SimulatorFlight.kt) pide aterrizar si se pierde la señal con el simulador en el aire.
 
 ## Si un paso falla
 

@@ -94,9 +94,15 @@ class TurnManager(
         waitingQueue.toList()
     }
 
-    suspend fun refresh() {
+    suspend fun refresh(onPaused: () -> Unit = {}) {
         mutex.withLock {
-            refreshLocked()
+            val available = hasTelemetry()
+            refreshLocked(available)
+            if (!available) {
+                // El vigilante actúa mientras los turnos están en pausa y comprueba luego si puede reabrirlos.
+                onPaused()
+                refreshLocked()
+            }
         }
     }
 

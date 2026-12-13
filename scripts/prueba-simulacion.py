@@ -136,13 +136,16 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
     # Pausar solo el simulador deja de producir muestras sin apagar el servidor que las vigila.
     activo = r"\[WATCHDOG\] Telemetría activa"
     broker.esperar(activo)
+    titular.enviar("COMMAND:takeoff")
+    titular.esperar("RESULT:ok")
+    titular.esperar("EVENT:TELEMETRY;bat=100;h=50")
     muestra_activa = consultar("telemetry")
-    assert muestra_activa["status"] == "active"
+    assert muestra_activa["status"] == "active" and muestra_activa["sample"]["heightCm"] == 50
     os.kill(pid, signal.SIGSTOP)
     try:
         broker.esperar(r"\[WATCHDOG\] 5 segundos sin telemetría")
         caducada = consultar("telemetry")
-        assert caducada["status"] == "stale" and caducada["sample"]["batteryPercent"] == 100
+        assert caducada["status"] == "stale" and caducada["sample"]["heightCm"] == 50
         # A recibió un aviso de revocación en la liberación inicial y otro al perder la señal.
         titular.esperar("EVENT:TURN_REVOKED", cantidad=2)
         assert consultar("queue") == {"pilot": None, "waiting": [identificador_titular]}
@@ -157,8 +160,13 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
         os.kill(pid, signal.SIGCONT)
 
     broker.esperar(activo, cantidad=2)
+    broker.esperar(r"\[WATCHDOG\] Aterrizaje simulado confirmado")
+    # El simulador vuelve a informar altura cero. Esperamos una línea nueva, no las del arranque.
+    broker.esperar("Telemetría: batería=100 %, altura=0 cm", cantidad=1 + sum(
+        linea == "Telemetría: batería=100 %, altura=0 cm" for linea in broker.historial
+    ))
     recuperada = consultar("telemetry")
-    assert recuperada["status"] == "active"
+    assert recuperada["status"] == "active" and recuperada["sample"]["heightCm"] == 0
     hora_recuperada = datetime.fromisoformat(recuperada["sample"]["receivedAt"].replace("Z", "+00:00"))
     hora_caducada = datetime.fromisoformat(caducada["sample"]["receivedAt"].replace("Z", "+00:00"))
     assert hora_recuperada > hora_caducada
@@ -166,8 +174,12 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
     assert consultar("queue") == {"pilot": identificador_titular, "waiting": [identificador_otro]}
     titular.enviar("COMMAND:battery?")
     titular.esperar("RESULT:100", cantidad=2)
-    assert len(consultar("history")["entries"]) == len(historial_anterior["entries"]) + 1
-    print("Watchdog: turno suspendido sin señal y recuperado con un permiso nuevo")
+    ejecuciones = consultar("history")["entries"]
+    nuevas = ejecuciones[len(historial_anterior["entries"]):]
+    assert [(entrada["clientId"], entrada["command"]) for entrada in nuevas] == [
+        ("watchdog", "land"), (identificador_titular, "battery?")
+    ]
+    print("Watchdog: aterrizaje simulado confirmado antes de recuperar el turno")
 
 
 def preparar_tls(carpeta, keytool):

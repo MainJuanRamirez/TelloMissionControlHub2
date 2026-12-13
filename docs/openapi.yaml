@@ -144,6 +144,7 @@ components:
           description: Identificador único de la ejecución.
         clientId:
           $ref: '#/components/schemas/ClienteId'
+          description: Identificador del cliente, o watchdog para un aterrizaje automático de la demo.
         command:
           type: string
           minLength: 1
