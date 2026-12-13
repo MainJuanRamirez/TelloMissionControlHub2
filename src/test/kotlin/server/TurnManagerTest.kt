@@ -1,6 +1,7 @@
 // Comprueba los turnos cuando los clientes se apuntan, liberan el turno o compiten a la vez.
 package server
 
+import java.util.UUID
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -11,6 +12,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class TurnManagerTest {
@@ -67,11 +69,46 @@ class TurnManagerTest {
 
         val aviso = async(start = CoroutineStart.UNDISPATCHED) {
             withTimeout(3_000) {
-                manager.activeTurn.first { titular -> titular == "Carlos" }
+                manager.activeTurn.first { grant -> grant?.userId == "Carlos" }
             }
         }
 
         assertTrue(manager.releaseTurn("Juan"))
-        assertEquals("Carlos", aviso.await())
+        assertEquals("Carlos", aviso.await()?.userId)
+    }
+
+    @Test
+    fun protegeElTurnoYRevocaElTokenEnCadaCambio() = runBlocking {
+        var clock = 0L
+        val manager = TurnManager(turnDurationMillis = 60_000, nowNanos = { clock })
+        manager.requestTurn("Ana")
+        manager.requestTurn("Luis")
+        val first = checkNotNull(manager.activeTurn.value).token
+        val query = { "RESULT:100" }
+        val unexpected = { error("Una consulta rechazada no debe ejecutarse") }
+
+        assertEquals("RESULT:100", manager.executeIfAuthorized("Ana", first, query))
+        assertEquals("ERROR:INVALID_TOKEN", manager.executeIfAuthorized("Ana", null, unexpected))
+        assertEquals("ERROR:INVALID_TOKEN", manager.executeIfAuthorized("Ana", UUID.randomUUID(), unexpected))
+        assertEquals("ERROR:NOT_ACTIVE", manager.executeIfAuthorized("Luis", first, unexpected))
+
+        clock = 60_000_000_000L
+        assertEquals("ERROR:NOT_ACTIVE", manager.executeIfAuthorized("Ana", first, unexpected))
+        val second = checkNotNull(manager.activeTurn.value).token
+        assertNotEquals(first, second)
+        assertEquals("RESULT:100", manager.executeIfAuthorized("Luis", second, query))
+
+        manager.requestTurn("Ana")
+        manager.disconnect("Luis")
+        val third = checkNotNull(manager.activeTurn.value).token
+        assertNotEquals(first, third)
+        assertEquals("ERROR:INVALID_TOKEN", manager.executeIfAuthorized("Ana", first, unexpected))
+
+        manager.releaseTurn("Ana")
+        manager.requestTurn("Ana")
+        val fourth = checkNotNull(manager.activeTurn.value).token
+        assertNotEquals(third, fourth)
+        assertEquals("ERROR:INVALID_TOKEN", manager.executeIfAuthorized("Ana", third, unexpected))
+        assertEquals("RESULT:100", manager.executeIfAuthorized("Ana", fourth, query))
     }
 }

@@ -113,11 +113,29 @@ El Mutex del turno cubre la comprobación del titular y el intercambio UDP de le
 
 ## Diseño de seguridad TCP (RA5)
 
-El [diseño de autenticación y TLS](diseno-seguridad-tcp.md) describe la migración del puerto 5000 y las fases de autenticación y token que quedan pendientes. Explica cómo verificar el certificado antes de enviar credenciales, cómo gestionar la cuenta tras la negociación TLS y qué relación tiene el token con el turno. Distingue la comprobación aislada con Java 21 de la prueba integrada que usa el broker y dos clientes reales en modo simulado.
+El [diseño de autenticación y TLS](diseno-seguridad-tcp.md) describe cómo el puerto 5000 cifra la conexión, comprueba la cuenta y concede un token por turno. Explica cómo verificar el certificado antes de enviar credenciales, cómo gestionar la cuenta tras la negociación TLS y qué relación tiene el token con el turno. Distingue la comprobación aislada con Java 21 de la prueba integrada que usa el broker y dos clientes reales en modo simulado.
 
 
 ### Inicio de sesión en el cliente TCP
 
 Antes de conectar, [TelloClient.kt](../src/main/kotlin/client/TelloClient.kt) recoge las credenciales. Espera a que Java verifique la identidad del broker por TLS antes de enviarlas. [ClientHandler.kt](../src/main/kotlin/server/ClientHandler.kt) lee la primera línea con un límite de tamaño y de tiempo. [AccountStore.kt](../src/main/kotlin/security/AccountStore.kt) busca la cuenta y comprueba que la contraseña produce el resumen guardado con la sal de esa cuenta. El archivo se lee al iniciar el broker, de modo que cambiarlo requiere reiniciar el proceso.
 
-Si la contraseña coincide, el cliente recibe `AUTH_OK` y después `WELCOME`. A partir de ahí el broker habilita la cola y la suscripción de telemetría. Si la cuenta no existe, la contraseña no coincide o la primera línea no es una solicitud de login válida, llega `ERROR:AUTH_FAILED` y se cierra la conexión. Los UUID de sesión internos siguen separados del nombre de usuario. El token de turno todavía corresponde al hito siguiente.
+Si la contraseña coincide, el cliente recibe `AUTH_OK` y después `WELCOME`. A partir de ahí el broker habilita la cola y la suscripción de telemetría. Si la cuenta no existe, la contraseña no coincide o la primera línea no es una solicitud de login válida, llega `ERROR:AUTH_FAILED` y se cierra la conexión. Los UUID de sesión internos siguen separados del nombre de usuario. El token que autoriza consultas corresponde a una concesión concreta del turno.
+
+## Arranque manual y pruebas de integración
+
+Para la demostración en Windows se recomienda el lanzador del [README](../README.md#arrancar-en-windows-desde-intellij). Si se quiere configurar una ejecución Kotlin manual en IntelliJ, el servidor `server.MainKt` recibe el argumento `--simulated` y las variables `TELLO_TLS_KEYSTORE`, `TELLO_TLS_KEYSTORE_PASSWORD` y `TELLO_ACCOUNTS_FILE`. El cliente `client.TelloClientKt` recibe `TELLO_TLS_TRUSTSTORE` y `TELLO_TLS_TRUSTSTORE_PASSWORD`. Cuando el IDE no proporciona una consola interactiva, el cliente también toma `TELLO_USERNAME` y `TELLO_PASSWORD` de su entorno. Conservad las variables y ficheros privados en configuraciones locales.
+
+En Linux, con JDK 21 y con TCP 5000 y 8090 y UDP 8889 y 8890 libres, ejecutad:
+
+```bash
+bash ./gradlew check installDist
+python3 scripts/prueba-simulacion.py
+```
+
+El script crea sus propias cuentas y certificados temporales, abre el broker y dos clientes, comprueba los avisos y pausa el simulador para verificar el aviso de telemetría caducada. También verifica que se respeta el turno y que desaparece el proceso hijo al cerrar. Esta comprobación usa señales de Linux y no es un requisito para la demo de Windows.
+
+
+### Consultas con permiso de turno
+
+`TurnManager` crea un UUID distinto cada vez que concede el turno. `ClientHandler` envía este código únicamente a su titular por TLS. El cliente muestra `EVENT:TURN_ACTIVE` y adjunta el token automáticamente al escribir `COMMAND:battery?` o `COMMAND:height?`. Si el token no coincide con la concesión del titular se devuelve `ERROR:INVALID_TOKEN`. Si el cliente ya no tiene el turno o lo ha perdido por caducidad, recibe `ERROR:NOT_ACTIVE`. El servidor comprueba todos los datos antes de enviar una consulta UDP al simulador. El token no se muestra en pantalla ni forma parte del historial.
