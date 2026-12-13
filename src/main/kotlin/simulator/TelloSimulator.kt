@@ -1,4 +1,4 @@
-// Imita un Tello local: responde a consultas sencillas y envía muestras periódicas.
+// Imita un Tello local: mantiene una altura simulada y la comunica cada segundo.
 package simulator
 
 import java.net.DatagramPacket
@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit
 fun main() {
     val address = InetAddress.getByName("127.0.0.1")
     val telemetryInterval = TimeUnit.SECONDS.toNanos(1)
-    val telemetryBytes = "bat:100;h:0;".toByteArray(Charsets.UTF_8)
+    var heightCm = 0
 
     DatagramSocket(8889, address).use { socket ->
         // Si no llegan consultas, volvemos pronto al bucle para enviar la siguiente muestra.
@@ -27,6 +27,7 @@ fun main() {
             val now = System.nanoTime()
 
             if (now - lastTelemetryAt >= telemetryInterval) {
+                val telemetryBytes = "bat:100;h:$heightCm;".toByteArray(Charsets.UTF_8)
                 val telemetryPacket = DatagramPacket(
                     telemetryBytes,
                     telemetryBytes.size,
@@ -54,11 +55,20 @@ fun main() {
 
             println("Comando recibido: $command")
 
-            // Las respuestas inventadas permiten ensayar consultas sin el aparato físico.
+            // Despegar y aterrizar solo cambian la altura guardada en este programa.
             val response = when (command) {
                 "command" -> "ok"
                 "battery?" -> "100"
-                "height?" -> "0cm"
+                "height?" -> "${heightCm}cm"
+                "takeoff" -> {
+                    heightCm = 50
+                    "ok"
+                }
+                "land" -> {
+                    // Es seguro repetir la orden aunque el simulador ya esté en el suelo.
+                    heightCm = 0
+                    "ok"
+                }
                 else -> "error"
             }
 

@@ -29,12 +29,13 @@ class BrokerServer(
             serverSocket.soTimeout = 1_000
 
             val telemetryPublisher = TelemetryPublisher()
-            // En la demo solo se permite consultar el simulador mientras llegan muestras recientes.
-            val turnManager = TurnManager(hasTelemetry = {
-                !simulated || telemetryPublisher.status() == TelemetryStatus.ACTIVE
-            })
             val history = CommandHistory()
-            val queries = if (simulated) SimulatorQueries(turnManager, history) else null
+            val simulator = if (simulated) SimulatorFlight(history) else null
+            // En la demo hacen falta muestras recientes y, tras un fallo, un aterrizaje confirmado.
+            val turnManager = TurnManager(hasTelemetry = {
+                simulator?.isAvailable(telemetryPublisher.status()) ?: true
+            })
+            val queries = simulator?.let { SimulatorQueries(turnManager, it) }
 
             BrokerHttpApi(httpPort, turnManager, history, telemetryPublisher).use { api ->
                 api.start()
@@ -60,7 +61,7 @@ class BrokerServer(
                     while (isActive) {
                         // Revisa el plazo y la señal aunque ningún cliente esté enviando órdenes.
                         delay(250)
-                        turnManager.refresh()
+                        turnManager.refresh { simulator?.landIfNeeded() }
                     }
                 }
 

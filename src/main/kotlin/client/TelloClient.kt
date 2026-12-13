@@ -57,7 +57,7 @@ fun main() {
                             if (command.isEmpty()) continue
 
                             val outgoing = when (command) {
-                                "COMMAND:battery?", "COMMAND:height?" -> {
+                                "COMMAND:battery?", "COMMAND:height?", "COMMAND:takeoff", "COMMAND:land" -> {
                                     val token = turnToken.get()
                                     if (token == null) command else "$command;TOKEN:$token"
                                 }

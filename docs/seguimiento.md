@@ -128,3 +128,15 @@ En modo simulado, el broker comprueba si la última muestra tiene menos de cinco
 | Validación de los JSON capturados por el script | Dieciséis respuestas HTTP conformes con los esquemas de OpenAPI. |
 
 La demo prueba la suspensión de consultas sin señal. El Tello físico y su aterrizaje automático quedan pendientes de implementación y validación. En Windows, el arranque de la demo sigue descrito en el [README](../README.md#arrancar-en-windows-desde-intellij).
+
+## Aterrizaje de seguridad en el simulador
+
+La demo incluye `COMMAND:takeoff` y `COMMAND:land` para el titular del turno. Cuando caducan las muestras y el dron simulado podría estar en el aire, el broker suspende los turnos y recuerda que queda un aterrizaje pendiente. Aunque vuelva la señal, no concede un turno hasta que el simulador confirme con `ok` la orden de aterrizaje. El [código comentado](../src/main/kotlin/server/SimulatorFlight.kt) explica el bloqueo, el reintento y el registro en el historial.
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon check installDist` | Diez pruebas sin fallos. La nueva prueba comprueba un despegue sin confirmación y dos reintentos de aterrizaje sin respuesta antes de confirmar la recuperación. |
+| `python3 scripts/prueba-simulacion.py` | El simulador llegó a 50 cm. Al pausarlo, la consulta se rechazó y se mantuvo la cola. Tras reanudarlo, el broker confirmó el aterrizaje y la telemetría mostró 0 cm. La orden del watchdog apareció en el historial antes de la nueva consulta del titular. |
+| Validación de los JSON capturados por el script | Dieciséis respuestas HTTP conformes con el contrato OpenAPI. |
+
+El aterrizaje automático del Tello físico y la ejecución de la demo desde Windows e IntelliJ siguen pendientes de verificación.
