@@ -11,6 +11,32 @@ Proyecto de DAM (M490) en Kotlin/JVM. Un servidor intermediario coordina el turn
 
 JDK 21, IntelliJ IDEA para trabajar desde el IDE y acceso a los repositorios de Gradle en la primera instalación. Gradle Wrapper fija Gradle 9.6.0.
 
+## Configurar TLS para el broker y el cliente
+
+El puerto TCP 5000 usa TLS incluso en modo simulado. Antes de arrancar, genera `broker.p12` y `confianza.p12` con los comandos del [diseño de seguridad](docs/diseno-seguridad-tcp.md#1-establecer-el-canal-tls). El certificado debe incluir `127.0.0.1` porque es la dirección que usa el cliente.
+
+| Proceso | Variables que necesita |
+| --- | --- |
+| Broker | `TELLO_TLS_KEYSTORE` con la ruta absoluta de `broker.p12` y `TELLO_TLS_KEYSTORE_PASSWORD` con su contraseña. |
+| Cliente | `TELLO_TLS_TRUSTSTORE` con la ruta absoluta de `confianza.p12` y `TELLO_TLS_TRUSTSTORE_PASSWORD` con su contraseña. |
+
+En IntelliJ, introduce las variables de cada proceso en **Environment variables** dentro de su configuración de ejecución local. En terminal, exporta cada par en la sesión que vaya a arrancar ese programa. Por ejemplo, para el broker:
+
+```bash
+export TELLO_TLS_KEYSTORE="/ruta/local/broker.p12"
+read -rs -p "Contraseña de broker.p12: " TELLO_TLS_KEYSTORE_PASSWORD
+export TELLO_TLS_KEYSTORE_PASSWORD
+```
+
+En PowerShell:
+
+```powershell
+$env:TELLO_TLS_KEYSTORE = "C:\ruta\local\broker.p12"
+$env:TELLO_TLS_KEYSTORE_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Contraseña de broker.p12' -AsSecureString)).Password
+```
+
+Para el cliente, usa sus dos variables y la ruta y contraseña de `confianza.p12`. Conserva los archivos PKCS#12 y las contraseñas fuera de Git. Al conectar, el cliente muestra el protocolo negociado, por ejemplo `Canal seguro establecido (TLSv1.3).`.
+
 ## Arrancar en IntelliJ IDEA
 
 1. Abre la raíz como proyecto Gradle. Selecciona JDK 21 en la configuración del proyecto y en **Gradle JVM**. Selecciona el Wrapper como distribución de Gradle.
@@ -44,7 +70,7 @@ En la otra terminal, `bash ./gradlew --console=plain runClient`. Escribe `REQUES
 
 - Windows: `.\gradlew.bat check`.
 - Linux: `bash ./gradlew check`.
-- Recorrido integrado en Linux: con JDK 21 en `JAVA_HOME` o en `PATH`, crea la distribución con `bash ./gradlew installDist` y ejecuta `python3 scripts/prueba-simulacion.py`. La prueba necesita los cuatro puertos locales libres. Lanza el broker y dos clientes, comprueba los eventos, espera la caducidad real del turno de 60 s, pausa y reanuda el simulador para verificar el watchdog y comprueba el cierre del hijo con SIGTERM. Reserva unos 70 segundos para el recorrido.
+- Recorrido integrado en Linux: con JDK 21 en `JAVA_HOME` o en `PATH`, crea la distribución con `bash ./gradlew installDist` y ejecuta `python3 scripts/prueba-simulacion.py`. La prueba necesita los cuatro puertos locales libres y el `keytool` del JDK 21. Crea y borra sus propios certificados temporales. Lanza el broker y dos clientes, comprueba los eventos, espera la caducidad real del turno de 60 s, pausa y reanuda el simulador para verificar el watchdog y comprueba el cierre del hijo con SIGTERM. Reserva unos 70 segundos para el recorrido.
 
 
 ## Consultar la API HTTP

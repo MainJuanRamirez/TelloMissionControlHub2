@@ -2,17 +2,20 @@
 package server
 
 import drone.DroneDetector
+import security.TlsContexts
 import simulator.ProcessManager
 
 fun main(args: Array<String>) {
     println("Tello Mission Control Hub")
     println("Iniciando servidor...")
+    // Comprobamos la configuración TLS antes de lanzar el simulador.
+    val tls = TlsContexts.server()
 
     // El argumento de simulación evita intentar conectar con el dron físico.
     if ("--simulated" !in args && DroneDetector().isRealDroneAvailable()) {
         println("Tello real detectado")
         println("Modo real")
-        BrokerServer().start()
+        BrokerServer(tls = tls).start()
         return
     }
 
@@ -29,7 +32,7 @@ fun main(args: Array<String>) {
 
     try {
         println("PID del simulador: ${simulator.pid()}")
-        BrokerServer(simulated = true).start()
+        BrokerServer(simulated = true, tls = tls).start()
     } finally {
         processManager.stopSimulator(simulator)
         try {

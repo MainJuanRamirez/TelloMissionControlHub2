@@ -113,4 +113,4 @@ El Mutex del turno cubre la comprobación del titular y el intercambio UDP de le
 
 ## Diseño de seguridad TCP (RA5)
 
-El [diseño de autenticación y TLS](diseno-seguridad-tcp.md) describe la migración prevista del puerto 5000. Explica cómo verificar el certificado antes de enviar credenciales, cómo gestionar la cuenta tras la negociación TLS y qué relación tiene el token con el turno. Distingue la comprobación aislada con Java 21 de las pruebas de integración que aún requieren modificar el broker y sus clientes.
+El [diseño de autenticación y TLS](diseno-seguridad-tcp.md) describe la migración del puerto 5000 y las fases de autenticación y token que quedan pendientes. Explica cómo verificar el certificado antes de enviar credenciales, cómo gestionar la cuenta tras la negociación TLS y qué relación tiene el token con el turno. Distingue la comprobación aislada con Java 21 de la prueba integrada que usa el broker y dos clientes reales en modo simulado.

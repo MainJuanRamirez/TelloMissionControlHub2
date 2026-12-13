@@ -6,9 +6,12 @@ import os
 from pathlib import Path
 from queue import Empty, Queue
 import re
+import secrets
 import signal
 import socket
+import ssl
 import subprocess
+from tempfile import TemporaryDirectory
 from threading import Thread
 from time import monotonic, sleep
 from urllib.request import urlopen
@@ -16,7 +19,7 @@ from urllib.request import urlopen
 
 class Consola:
     # Leemos la salida de cada programa en paralelo para poder esperar un mensaje concreto.
-    def __init__(self, argumentos, nombre):
+    def __init__(self, argumentos, nombre, entorno):
         self.nombre = nombre
         self.proceso = subprocess.Popen(
             argumentos,
@@ -26,6 +29,7 @@ class Consola:
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            env=entorno,
         )
         self.pendientes = Queue()
         self.historial = []
@@ -76,13 +80,13 @@ def comprobar_fin_del_hijo(pid):
     raise AssertionError(f"El simulador {pid} sigue vivo")
 
 
-def comprobar_puerto_ocupado(lanzador):
+def comprobar_puerto_ocupado(lanzador, entorno):
     # Ocupamos el puerto a propósito para comprobar que el simulador también se cierra al fallar.
     with socket.socket() as reserva:
         reserva.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         reserva.bind(("127.0.0.1", 5000))
         reserva.listen()
-        broker = Consola([str(lanzador), "--simulated"], "puerto ocupado")
+        broker = Consola([str(lanzador), "--simulated"], "puerto ocupado", entorno)
         try:
             pid = int(broker.esperar(r"PID del simulador: \d+").split()[-1])
             broker.esperar("Simulador detenido correctamente")
@@ -149,26 +153,82 @@ def comprobar_watchdog(broker, pid):
     print("Watchdog: la telemetría caducó y volvió a estar activa")
 
 
+def preparar_tls(carpeta, keytool):
+    # La prueba crea certificados nuevos en una carpeta temporal con una contraseña aleatoria.
+    broker = str(carpeta / "broker.p12")
+    certificado = str(carpeta / "broker.crt")
+    confianza = str(carpeta / "confianza.p12")
+    password = secrets.token_urlsafe(24)
+    entorno = dict(os.environ, TELLO_TLS_KEYSTORE=broker, TELLO_TLS_KEYSTORE_PASSWORD=password,
+                   TELLO_TLS_TRUSTSTORE=confianza, TELLO_TLS_TRUSTSTORE_PASSWORD=password)
+    generar = ["-genkeypair", "-keyalg", "EC", "-groupname", "secp256r1", "-storetype", "PKCS12",
+               "-keystore", broker, "-dname", "CN=Tello Broker Prueba",
+               "-ext", "SAN=IP:127.0.0.1", "-validity", "1"]
+    exportar = ["-exportcert", "-rfc", "-keystore", broker, "-file", certificado]
+    importar = ["-importcert", "-noprompt", "-storetype", "PKCS12", "-keystore", confianza,
+                "-file", certificado]
+    for operacion in (generar, exportar, importar):
+        subprocess.run(
+            [keytool, *operacion, "-alias", "tello-broker", "-storepass:env", "TELLO_TLS_KEYSTORE_PASSWORD"],
+            env=entorno, check=True, timeout=15, stdout=subprocess.DEVNULL,
+        )
+    return entorno, certificado
+
+
+def comprobar_rechazos_tls(certificado):
+    destino = ("127.0.0.1", 5000)
+    # Un comando claro en el puerto TLS no debe llegar al manejador de comandos.
+    with socket.create_connection(destino, timeout=3) as conexion:
+        conexion.sendall(b"PING\n")
+        respuesta = conexion.recv(1024)
+        assert b"WELCOME" not in respuesta and b"PONG" not in respuesta
+        assert respuesta == b"" or respuesta[0] == 21  # Tipo de registro de alerta TLS.
+    print("TCP en texto plano rechazado")
+
+    escenarios = [
+        (ssl.create_default_context(cafile=certificado), "otro.example"),
+        (ssl.create_default_context(), "127.0.0.1"),
+    ]
+    for contexto, nombre in escenarios:
+        with socket.create_connection(destino, timeout=3) as conexion:
+            try:
+                with contexto.wrap_socket(conexion, server_hostname=nombre):
+                    pass
+            except ssl.SSLCertVerificationError:
+                print(f"Certificado rechazado en la prueba de {nombre}")
+                continue
+        raise AssertionError(f"Se aceptó un certificado no válido para {nombre}")
+
+
 def main():
     proyecto = Path(__file__).resolve().parents[1]
     distribucion = proyecto / "build/install/TelloMissionControlHub"
     lanzador = distribucion / "bin/TelloMissionControlHub"
     jdk = os.environ.get("JAVA_HOME")
     java = str(Path(jdk) / "bin/java") if jdk else "java"
+    keytool = str(Path(jdk) / "bin/keytool") if jdk else "keytool"
     cliente = [java, "-cp", str(distribucion / "lib/*"), "client.TelloClientKt"]
-    comprobar_puerto_ocupado(lanzador)
+    with TemporaryDirectory(prefix="tello-tls-") as carpeta:
+        entorno, certificado = preparar_tls(Path(carpeta), keytool)
+        probar_recorrido(lanzador, cliente, entorno, certificado)
+
+
+def probar_recorrido(lanzador, cliente, entorno, certificado):
+    comprobar_puerto_ocupado(lanzador, entorno)
     consolas = []
 
     try:
-        broker = Consola([str(lanzador), "--simulated"], "broker")
+        broker = Consola([str(lanzador), "--simulated"], "broker", entorno)
         consolas.append(broker)
         pid = int(broker.esperar(r"PID del simulador: \d+").split()[-1])
-        broker.esperar("Broker iniciado en el puerto 5000")
+        broker.esperar(r"Broker iniciado en el puerto 5000 \(TLS\)")
+        comprobar_rechazos_tls(certificado)
         assert consultar("queue") == {"pilot": None, "waiting": []}
         assert consultar("history") == {"entries": []}
 
-        usuario_a = Consola(cliente, "A")
+        usuario_a = Consola(cliente, "A", entorno)
         consolas.append(usuario_a)
+        usuario_a.esperar(r"Canal seguro establecido \(TLSv1\.[23]\)\.")
         usuario_a.esperar("WELCOME")
         usuario_a.esperar("EVENT:TELEMETRY;bat=100;h=0", cantidad=2)
         usuario_a.enviar("PING")
@@ -177,8 +237,9 @@ def main():
         usuario_a.esperar("TURN_GRANTED")
         usuario_a.esperar("EVENT:TURN_ACTIVE")
 
-        usuario_b = Consola(cliente, "B")
+        usuario_b = Consola(cliente, "B", entorno)
         consolas.append(usuario_b)
+        usuario_b.esperar(r"Canal seguro establecido \(TLSv1\.[23]\)\.")
         usuario_b.esperar("WELCOME")
         usuario_b.enviar("REQUEST_TURN")
         usuario_b.esperar("WAITING:1")

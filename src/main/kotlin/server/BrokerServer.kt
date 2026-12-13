@@ -2,24 +2,28 @@
 package server
 
 import java.net.InetSocketAddress
-import java.net.ServerSocket
 import java.net.SocketTimeoutException
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import security.TlsContexts
 
 class BrokerServer(
     private val port: Int = 5000,
     private val httpPort: Int = 8090,
-    private val simulated: Boolean = false
+    private val simulated: Boolean = false,
+    private val tls: SSLContext = TlsContexts.server()
 ) {
     private val turnManager = TurnManager()
 
     fun start() = runBlocking(Dispatchers.IO) {
-        ServerSocket().use { serverSocket ->
+        // Todas las conexiones de clientes pasan primero por un servidor que sabe hablar TLS.
+        tls.serverSocketFactory.createServerSocket().use { serverSocket ->
             serverSocket.bind(InetSocketAddress("127.0.0.1", port))
             serverSocket.soTimeout = 1_000
 
@@ -29,7 +33,7 @@ class BrokerServer(
 
             BrokerHttpApi(httpPort, turnManager, history, telemetryPublisher).use { api ->
                 api.start()
-                println("Broker iniciado en el puerto $port")
+                println("Broker iniciado en el puerto $port (TLS)")
                 println("Consultas HTTP en 127.0.0.1:$httpPort")
                 println("Esperando conexiones...")
 
@@ -83,7 +87,7 @@ class BrokerServer(
                 while (isActive) {
                     // Cada conexión tiene su propia tarea de atención.
                     val clientSocket = try {
-                        serverSocket.accept()
+                        serverSocket.accept() as SSLSocket
                     } catch (_: SocketTimeoutException) {
                         continue
                     }
