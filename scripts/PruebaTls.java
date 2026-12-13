@@ -1,3 +1,4 @@
+// Arranca dos extremos TLS locales para comprobar cuándo se acepta el certificado.
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.net.InetAddress;

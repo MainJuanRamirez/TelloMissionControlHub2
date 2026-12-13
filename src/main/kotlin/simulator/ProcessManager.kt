@@ -1,3 +1,4 @@
+// Arranca el simulador como un programa aparte y lo detiene cuando termina el broker.
 package simulator
 
 import java.nio.file.Path
@@ -21,6 +22,7 @@ class ProcessManager {
 
         val classpath = System.getProperty("java.class.path")
 
+        // Cada argumento va por separado. Así funcionan también las rutas con espacios.
         val processBuilder = ProcessBuilder(
             javaExecutable,
             "-cp",
@@ -34,6 +36,7 @@ class ProcessManager {
 
         process.outputStream.close()
 
+        // Vaciamos la salida del simulador para que sus mensajes no lo dejen bloqueado.
         thread(isDaemon = true) {
 
             process.inputStream.bufferedReader().useLines { lines ->
@@ -63,6 +66,7 @@ class ProcessManager {
 
             if (!process.waitFor(2, TimeUnit.SECONDS)) {
 
+                // Si no termina después del cierre normal, lo detenemos y comprobamos el resultado.
                 process.destroyForcibly()
 
                 if (!process.waitFor(2, TimeUnit.SECONDS)) {

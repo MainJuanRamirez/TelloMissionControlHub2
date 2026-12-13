@@ -1,3 +1,4 @@
+// Reúne los servicios del broker: recibe conexiones, reparte turnos y escucha las muestras del simulador.
 package server
 
 import java.net.InetSocketAddress
@@ -32,6 +33,7 @@ class BrokerServer(
                 println("Consultas HTTP en 127.0.0.1:$httpPort")
                 println("Esperando conexiones...")
 
+                // Una tarea escucha UDP sin interrumpir la llegada de nuevos clientes.
                 launch {
                     TelemetryReceiver(telemetryPublisher).listen()
                 }
@@ -47,6 +49,7 @@ class BrokerServer(
 
                 launch {
                     while (isActive) {
+                        // Revisar el plazo aquí permite cambiar el turno aunque nadie envíe comandos.
                         delay(250)
                         turnManager.expireIfNeeded()
                     }
@@ -78,6 +81,7 @@ class BrokerServer(
                 }
 
                 while (isActive) {
+                    // Cada conexión tiene su propia tarea de atención.
                     val clientSocket = try {
                         serverSocket.accept()
                     } catch (_: SocketTimeoutException) {

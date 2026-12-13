@@ -1,3 +1,4 @@
+// Decide qué cliente tiene el turno y cuál entra después, por orden de llegada.
 package server
 
 import java.util.concurrent.TimeUnit
@@ -11,6 +12,7 @@ data class TurnSnapshot(val pilot: String?, val waiting: List<String>)
 
 class TurnManager(turnDurationMillis: Long = 60_000) {
 
+    // Este cerrojo deja que una sola tarea compruebe o cambie la cola a la vez.
     private val mutex = Mutex()
     private val waitingQueue = ArrayDeque<String>()
     private val turnDurationNanos = TimeUnit.MILLISECONDS.toNanos(turnDurationMillis)
@@ -36,6 +38,7 @@ class TurnManager(turnDurationMillis: Long = 60_000) {
 
             else -> {
                 if (userId !in waitingQueue) {
+                    // Quien llega se coloca detrás de los que ya esperan.
                     waitingQueue.addLast(userId)
                 }
                 waitingQueue.indexOf(userId) + 1
@@ -92,6 +95,7 @@ class TurnManager(turnDurationMillis: Long = 60_000) {
         }
     }
 
+    // Se llama con el cerrojo puesto. Al vencer el plazo, pasa el primero de la cola.
     private fun expireLocked() {
         if (activeUser != null &&
             System.nanoTime() - turnStartedAt >= turnDurationNanos

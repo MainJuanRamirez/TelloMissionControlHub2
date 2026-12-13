@@ -1,3 +1,4 @@
+// Imita un Tello local: responde a consultas sencillas y envía muestras periódicas.
 package simulator
 
 import java.net.DatagramPacket
@@ -12,6 +13,7 @@ fun main() {
     val telemetryBytes = "bat:100;h:0;".toByteArray(Charsets.UTF_8)
 
     DatagramSocket(8889, address).use { socket ->
+        // Si no llegan consultas, volvemos pronto al bucle para enviar la siguiente muestra.
         socket.soTimeout = 200
 
         println("Simulador Tello iniciado")
@@ -52,6 +54,7 @@ fun main() {
 
             println("Comando recibido: $command")
 
+            // Las respuestas inventadas permiten ensayar consultas sin el aparato físico.
             val response = when (command) {
                 "command" -> "ok"
                 "battery?" -> "100"

@@ -1,3 +1,4 @@
+// Es el punto de entrada: elige el modo, arranca el broker y se ocupa del cierre del simulador.
 package server
 
 import drone.DroneDetector
@@ -7,6 +8,7 @@ fun main(args: Array<String>) {
     println("Tello Mission Control Hub")
     println("Iniciando servidor...")
 
+    // El argumento de simulación evita intentar conectar con el dron físico.
     if ("--simulated" !in args && DroneDetector().isRealDroneAvailable()) {
         println("Tello real detectado")
         println("Modo real")
@@ -22,6 +24,7 @@ fun main(args: Array<String>) {
         println("Cerrando servidor...")
         processManager.stopSimulator(simulator)
     }, "cierre-simulador")
+    // Java llama a este hilo durante un cierre normal, por ejemplo al pulsar Ctrl+C.
     runtime.addShutdownHook(shutdownHook)
 
     try {

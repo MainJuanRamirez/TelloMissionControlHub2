@@ -1,3 +1,4 @@
+// Permite probar desde la consola una consulta de batería, sin arrancar el broker.
 package drone
 
 import java.io.IOException
@@ -5,6 +6,7 @@ import java.net.SocketTimeoutException
 
 fun main(args: Array<String>) {
 
+    // El destino es el simulador local salvo que se elija explícitamente el dispositivo.
     val host = if ("--real" in args) {
         "192.168.10.1"
     } else {

@@ -1,3 +1,4 @@
+// Prueba el servicio HTTP por red, con un broker sin muestras de telemetría.
 package server
 
 import java.net.URI

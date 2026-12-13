@@ -1,3 +1,4 @@
+// Sirve en HTTP de solo consulta lo que el broker sabe de la cola, el historial y la telemetría.
 package server
 
 import com.sun.net.httpserver.HttpExchange
@@ -33,6 +34,7 @@ class BrokerHttpApi(
     override fun close() = server.stop(0)
 
     private fun route(path: String, body: () -> JsonObject) {
+        // HttpServer acepta por prefijo; comprobamos la ruta completa antes de responder.
         server.createContext(path) { exchange ->
             exchange.use {
                 when {
@@ -66,6 +68,7 @@ class BrokerHttpApi(
     }
 
     private fun queueBody(): JsonObject {
+        // Pedimos la cola y el titular juntos, para que ambos datos sean del mismo momento.
         val state = runBlocking { turnManager.snapshot() }
         return buildJsonObject {
             put("pilot", state.pilot?.let(::JsonPrimitive) ?: JsonNull)

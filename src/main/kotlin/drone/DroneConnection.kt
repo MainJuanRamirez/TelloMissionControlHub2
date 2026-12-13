@@ -1,3 +1,4 @@
+// Envía una consulta por UDP y espera la respuesta en el mismo extremo de red.
 package drone
 
 import java.net.DatagramSocket
@@ -15,10 +16,12 @@ class DroneConnection(
     private val socket = DatagramSocket()
 
     init {
+        // UDP no promete respuesta. Volvemos con un error si pasan dos segundos.
         socket.soTimeout = 2000
         socket.connect(address, port)
     }
 
+    // Solo puede haber una consulta pendiente en este socket para no mezclar respuestas.
     @Synchronized
     fun sendCommand(command: String): String {
 

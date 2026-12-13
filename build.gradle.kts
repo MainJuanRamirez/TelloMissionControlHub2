@@ -1,3 +1,4 @@
+// Define cómo se compila el proyecto y qué archivos arrancan el broker y el cliente.
 plugins {
     application
     kotlin("jvm") version "2.4.20"

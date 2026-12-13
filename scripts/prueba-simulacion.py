@@ -15,6 +15,7 @@ from urllib.request import urlopen
 
 
 class Consola:
+    # Leemos la salida de cada programa en paralelo para poder esperar un mensaje concreto.
     def __init__(self, argumentos, nombre):
         self.nombre = nombre
         self.proceso = subprocess.Popen(
@@ -76,6 +77,7 @@ def comprobar_fin_del_hijo(pid):
 
 
 def comprobar_puerto_ocupado(lanzador):
+    # Ocupamos el puerto a propósito para comprobar que el simulador también se cierra al fallar.
     with socket.socket() as reserva:
         reserva.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         reserva.bind(("127.0.0.1", 5000))
@@ -125,6 +127,7 @@ def consultar(recurso):
 
 
 def comprobar_watchdog(broker, pid):
+    # Pausar solo el simulador deja de producir muestras sin apagar el servidor que las vigila.
     activo = r"\[WATCHDOG\] Telemetría activa"
     broker.esperar(activo)
     muestra_activa = consultar("telemetry")
