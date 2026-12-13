@@ -1,0 +1,33 @@
+package server
+
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class TelemetryPublisherTest {
+
+    @Test
+    fun reparteLaMuestraYLaConservaParaNuevosSuscriptores() = runBlocking {
+        val publisher = TelemetryPublisher()
+        val sample = TelemetrySample(batteryPercent = 85, heightCm = 0)
+
+        withTimeout(3_000) {
+            val clientA = async(start = CoroutineStart.UNDISPATCHED) {
+                publisher.samples.first()
+            }
+            val clientB = async(start = CoroutineStart.UNDISPATCHED) {
+                publisher.samples.first()
+            }
+
+            publisher.publish(sample)
+
+            assertEquals(sample, clientA.await())
+            assertEquals(sample, clientB.await())
+            assertEquals(sample, publisher.samples.first())
+        }
+    }
+}

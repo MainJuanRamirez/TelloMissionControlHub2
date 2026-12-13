@@ -1,44 +1,84 @@
 package server
 
-import java.net.ServerSocket
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.net.SocketTimeoutException
-import kotlinx.coroutines.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 class BrokerServer(
     private val port: Int = 5000
 ) {
+    private val turnManager = TurnManager()
 
     fun start() = runBlocking(Dispatchers.IO) {
-
         ServerSocket().use { serverSocket ->
-
-            serverSocket.bind(
-                InetSocketAddress("127.0.0.1", port)
-            )
-
-            serverSocket.soTimeout = 1000
+            serverSocket.bind(InetSocketAddress("127.0.0.1", port))
+            serverSocket.soTimeout = 1_000
 
             println("Broker iniciado en el puerto $port")
             println("Esperando conexiones...")
 
-            while (isActive) {
+            val telemetryPublisher = TelemetryPublisher()
 
-                try {
+            launch {
+                TelemetryReceiver(telemetryPublisher).listen()
+            }
 
-                    val clientSocket = serverSocket.accept()
+            launch {
+                telemetryPublisher.samples.collect { sample ->
+                    println(
+                        "Telemetría: batería=${sample.batteryPercent} %, " +
+                                "altura=${sample.heightCm} cm"
+                    )
+                }
+            }
 
-                    println("Nuevo cliente conectado")
+            launch {
+                while (isActive) {
+                    delay(250)
+                    turnManager.expireIfNeeded()
+                }
+            }
 
-                    launch(Dispatchers.IO) {
+            launch {
+                var previousStatus: TelemetryStatus? = null
 
-                        val handler = ClientHandler(clientSocket)
+                while (isActive) {
+                    val currentStatus = telemetryPublisher.status()
 
-                        handler.handle()
+                    if (currentStatus != previousStatus) {
+                        when (currentStatus) {
+                            TelemetryStatus.WAITING ->
+                                println("[WATCHDOG] Esperando la primera muestra")
+
+                            TelemetryStatus.ACTIVE ->
+                                println("[WATCHDOG] Telemetría activa")
+
+                            TelemetryStatus.STALE ->
+                                println("[WATCHDOG] 5 segundos sin telemetría")
+                        }
+
+                        previousStatus = currentStatus
                     }
 
-                } catch (e: SocketTimeoutException) {
-                    // Volvemos a comprobar si el servidor sigue activo
+                    delay(500)
+                }
+            }
+
+            while (isActive) {
+                val clientSocket = try {
+                    serverSocket.accept()
+                } catch (_: SocketTimeoutException) {
+                    continue
+                }
+
+                launch {
+                    ClientHandler(clientSocket, turnManager, telemetryPublisher).handle()
                 }
             }
         }
