@@ -1,0 +1,111 @@
+package server
+
+import java.io.IOException
+import java.net.Socket
+import java.util.UUID
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class ClientHandler(
+    private val socket: Socket,
+    private val turnManager: TurnManager,
+    private val telemetryPublisher: TelemetryPublisher
+) {
+    private val userId = UUID.randomUUID().toString()
+
+    suspend fun handle() {
+        try {
+            coroutineScope {
+                socket.use { clientSocket ->
+                    clientSocket.soTimeout = 30_000
+
+                    val reader = clientSocket.getInputStream()
+                        .bufferedReader(Charsets.UTF_8)
+                    val writer = clientSocket.getOutputStream()
+                        .bufferedWriter(Charsets.UTF_8)
+
+                    fun sendLine(message: String) {
+                        synchronized(writer) {
+                            writer.write("$message\n")
+                            writer.flush()
+                        }
+                    }
+
+                    sendLine("WELCOME")
+
+                    val notifications = launch {
+                        try {
+                            turnManager.activeTurn.collect { activeUser ->
+                                if (activeUser == userId) {
+                                    sendLine("EVENT:TURN_ACTIVE")
+                                }
+                            }
+                        } catch (e: IOException) {
+                            clientSocket.close()
+                        }
+                    }
+
+                    val telemetryNotifications = launch {
+                        try {
+                            telemetryPublisher.samples.collect { sample ->
+                                sendLine(
+                                    "EVENT:TELEMETRY;bat=${sample.batteryPercent};h=${sample.heightCm}"
+                                )
+                            }
+                        } catch (e: IOException) {
+                            clientSocket.close()
+                        }
+                    }
+
+                    try {
+                        while (true) {
+                            val message = reader.readLine() ?: break
+
+                            val response = when (message) {
+                                "PING" -> "PONG"
+
+                                "REQUEST_TURN" -> {
+                                    val position = turnManager.requestTurn(userId)
+                                    if (position == 0) {
+                                        "TURN_GRANTED"
+                                    } else {
+                                        "WAITING:$position"
+                                    }
+                                }
+
+                                "RELEASE_TURN" -> {
+                                    if (turnManager.releaseTurn(userId)) {
+                                        "TURN_RELEASED"
+                                    } else {
+                                        "ERROR:NOT_ACTIVE"
+                                    }
+                                }
+
+                                "QUIT" -> "BYE"
+                                else -> "ERROR:UNKNOWN_COMMAND"
+                            }
+
+                            sendLine(response)
+
+                            if (message == "QUIT") {
+                                break
+                            }
+                        }
+                    } finally {
+                        notifications.cancel()
+                        telemetryNotifications.cancel()
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            println("Conexión cerrada: ${e.message}")
+        } finally {
+            withContext(NonCancellable) {
+                turnManager.disconnect(userId)
+            }
+        }
+    }
+}
