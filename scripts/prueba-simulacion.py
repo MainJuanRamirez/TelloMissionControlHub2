@@ -132,7 +132,7 @@ def consultar(recurso):
     return cuerpo
 
 
-def comprobar_watchdog(broker, pid):
+def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular, identificador_otro):
     # Pausar solo el simulador deja de producir muestras sin apagar el servidor que las vigila.
     activo = r"\[WATCHDOG\] Telemetría activa"
     broker.esperar(activo)
@@ -143,6 +143,16 @@ def comprobar_watchdog(broker, pid):
         broker.esperar(r"\[WATCHDOG\] 5 segundos sin telemetría")
         caducada = consultar("telemetry")
         assert caducada["status"] == "stale" and caducada["sample"]["batteryPercent"] == 100
+        # A recibió un aviso de revocación en la liberación inicial y otro al perder la señal.
+        titular.esperar("EVENT:TURN_REVOKED", cantidad=2)
+        assert consultar("queue") == {"pilot": None, "waiting": [identificador_titular]}
+        historial_anterior = consultar("history")
+        titular.enviar("COMMAND:battery?")
+        titular.esperar("ERROR:TELEMETRY_UNAVAILABLE")
+        otro_cliente.enviar("REQUEST_TURN")
+        otro_cliente.esperar("WAITING:2")
+        assert consultar("queue") == {"pilot": None, "waiting": [identificador_titular, identificador_otro]}
+        assert consultar("history") == historial_anterior
     finally:
         os.kill(pid, signal.SIGCONT)
 
@@ -152,7 +162,12 @@ def comprobar_watchdog(broker, pid):
     hora_recuperada = datetime.fromisoformat(recuperada["sample"]["receivedAt"].replace("Z", "+00:00"))
     hora_caducada = datetime.fromisoformat(caducada["sample"]["receivedAt"].replace("Z", "+00:00"))
     assert hora_recuperada > hora_caducada
-    print("Watchdog: la telemetría caducó y volvió a estar activa")
+    titular.esperar("EVENT:TURN_ACTIVE", cantidad=3)
+    assert consultar("queue") == {"pilot": identificador_titular, "waiting": [identificador_otro]}
+    titular.enviar("COMMAND:battery?")
+    titular.esperar("RESULT:100", cantidad=2)
+    assert len(consultar("history")["entries"]) == len(historial_anterior["entries"]) + 1
+    print("Watchdog: turno suspendido sin señal y recuperado con un permiso nuevo")
 
 
 def preparar_tls(carpeta, keytool):
@@ -324,7 +339,7 @@ def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
         usuario_a.enviar("REQUEST_TURN")
         usuario_a.esperar("WAITING:1")
         comprobar_caducidad(usuario_b, usuario_a, solicitud_b)
-        comprobar_watchdog(broker, pid)
+        comprobar_watchdog(broker, pid, usuario_a, usuario_b, cola["pilot"], cola["waiting"][0])
 
         for usuario in (usuario_a, usuario_b):
             usuario.enviar("QUIT")

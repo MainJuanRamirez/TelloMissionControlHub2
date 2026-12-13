@@ -115,3 +115,16 @@ El [README](../README.md) empieza ahora con la ruta de Windows desde la terminal
 | `python3 scripts/prueba-simulacion.py` | Un token incorrecto produjo `ERROR:INVALID_TOKEN` sin registrar una consulta. Las consultas con el código correcto devolvieron batería y altura. Pasaron la caducidad, la telemetría y el cierre. |
 | Respuestas HTTP capturadas por la integración | Diez respuestas cumplen los esquemas de OpenAPI. |
 | Entradas `preparar`, `servidor` y `cliente` del lanzador Kotlin, probadas desde una terminal de Linux | Se crearon y reutilizaron los archivos de la demo. Se inició sesión, se obtuvo `RESULT:100` y Ctrl+C cerró el simulador. La ejecución de `Tello.cmd` y de IntelliJ en Windows queda pendiente. |
+
+## Pausa y recuperación cuando faltan muestras
+
+En modo simulado, el broker comprueba si la última muestra tiene menos de cinco segundos. Mientras espera una muestra reciente, la cola conserva el orden y no tiene titular. Si ya había un turno, se revoca y su titular queda primero. Al recuperar la señal, la primera persona de la cola recibe un token nuevo y otros 60 segundos. La consulta HTTP de telemetría conserva la última muestra y muestra `stale` mientras está caducada. El código que decide estos pasos está comentado dentro de [TurnManager.kt](../src/main/kotlin/server/TurnManager.kt).
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon check` | Nueve pruebas sin fallos. La nueva prueba comprueba la espera antes de la primera muestra, la revocación del permiso, el orden de la cola y el rechazo del código anterior al recuperarse. |
+
+| `python3 scripts/prueba-simulacion.py` | La consulta falló con `ERROR:TELEMETRY_UNAVAILABLE` durante la pausa y no creó una entrada en el historial. Al reanudar, la cola conservó el orden y se pudo consultar la batería otra vez. También pasaron la caducidad normal y el cierre. |
+| Validación de los JSON capturados por el script | Dieciséis respuestas HTTP conformes con los esquemas de OpenAPI. |
+
+La demo prueba la suspensión de consultas sin señal. El Tello físico y su aterrizaje automático quedan pendientes de implementación y validación. En Windows, el arranque de la demo sigue descrito en el [README](../README.md#arrancar-en-windows-desde-intellij).

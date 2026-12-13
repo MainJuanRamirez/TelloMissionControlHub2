@@ -13,6 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TurnManagerTest {
@@ -111,4 +112,34 @@ class TurnManagerTest {
         assertEquals("ERROR:INVALID_TOKEN", manager.executeIfAuthorized("Ana", third, unexpected))
         assertEquals("RESULT:100", manager.executeIfAuthorized("Ana", fourth, query))
     }
+    @Test
+    fun suspendeLaColaHastaQueVuelvenLasMuestras() = runBlocking {
+        var signal = false
+        val manager = TurnManager(hasTelemetry = { signal })
+        val never = { error("Sin señal o con un código antiguo no se debe consultar el simulador") }
+
+        assertEquals(1, manager.requestTurn("Ana"))
+        assertEquals(2, manager.requestTurn("Luis"))
+        assertNull(manager.activeTurn.value)
+
+        signal = true
+        manager.refresh()
+        val first = checkNotNull(manager.activeTurn.value).token
+        assertEquals("Ana", manager.getActiveUser())
+
+        signal = false
+        assertEquals("ERROR:TELEMETRY_UNAVAILABLE", manager.executeIfAuthorized("Ana", first, never))
+        assertEquals(TurnSnapshot(null, listOf("Ana", "Luis")), manager.snapshot())
+        assertEquals(3, manager.requestTurn("Marta"))
+
+        signal = true
+        manager.refresh()
+        val recovered = checkNotNull(manager.activeTurn.value)
+        assertEquals("Ana", recovered.userId)
+        assertNotEquals(first, recovered.token)
+        assertEquals(listOf("Luis", "Marta"), manager.getWaitingQueue())
+        assertEquals("ERROR:INVALID_TOKEN", manager.executeIfAuthorized("Ana", first, never))
+        assertEquals("RESULT:100", manager.executeIfAuthorized("Ana", recovered.token) { "RESULT:100" })
+    }
+
 }

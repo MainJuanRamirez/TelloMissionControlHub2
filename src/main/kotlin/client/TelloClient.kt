@@ -85,6 +85,8 @@ fun main() {
                             // Mostramos el aviso al usuario, sin volcar el código en la consola.
                             println("EVENT:TURN_ACTIVE")
                         } else {
+                            // Al perder el turno, el código anterior tampoco sirve en este cliente.
+                            if (message == "EVENT:TURN_REVOKED") turnToken.set(null)
                             println(message)
                         }
                     }

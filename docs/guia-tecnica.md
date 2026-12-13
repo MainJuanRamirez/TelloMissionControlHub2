@@ -139,3 +139,12 @@ El script crea sus propias cuentas y certificados temporales, abre el broker y d
 ### Consultas con permiso de turno
 
 `TurnManager` crea un UUID distinto cada vez que concede el turno. `ClientHandler` envía este código únicamente a su titular por TLS. El cliente muestra `EVENT:TURN_ACTIVE` y adjunta el token automáticamente al escribir `COMMAND:battery?` o `COMMAND:height?`. Si el token no coincide con la concesión del titular se devuelve `ERROR:INVALID_TOKEN`. Si el cliente ya no tiene el turno o lo ha perdido por caducidad, recibe `ERROR:NOT_ACTIVE`. El servidor comprueba todos los datos antes de enviar una consulta UDP al simulador. El token no se muestra en pantalla ni forma parte del historial.
+
+
+### Qué ocurre si el simulador deja de enviar datos
+
+En la demo, el gestor de turnos consulta si ha llegado alguna muestra y si la última tiene menos de cinco segundos. Mientras espera la primera muestra o si la última caduca, deja la cola en pausa. Si había un titular, pierde su código y vuelve al primer puesto. Se puede seguir pidiendo turno y consultando el estado por HTTP.
+
+El cliente que pierde el turno recibe `EVENT:TURN_REVOKED`. Si intenta consultar batería o altura durante la pausa, recibe `ERROR:TELEMETRY_UNAVAILABLE`. Cuando llega una muestra reciente, el primero de la cola recibe `EVENT:TURN_ACTIVE` con un código nuevo y un turno de 60 segundos. El cliente guarda el código sin mostrarlo. El broker conserva la última muestra caducada para que sea posible consultar qué dato llegó por última vez.
+
+Esta protección actúa sobre los turnos y las consultas del simulador. La supervisión y el aterrizaje automático del Tello físico siguen pendientes.
