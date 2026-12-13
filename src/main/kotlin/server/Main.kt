@@ -26,7 +26,7 @@ fun main(args: Array<String>) {
 
     try {
         println("PID del simulador: ${simulator.pid()}")
-        BrokerServer().start()
+        BrokerServer(simulated = true).start()
     } finally {
         processManager.stopSimulator(simulator)
         try {

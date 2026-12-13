@@ -19,7 +19,7 @@ JDK 21, IntelliJ IDEA para trabajar desde el IDE y acceso a los repositorios de 
 
 ## Arrancar desde terminal
 
-Desde la raíz, en dos terminales. Deja libres TCP 5000 y UDP 8889 y 8890 y ejecuta primero el broker.
+Desde la raíz, en dos terminales. Deja libres TCP 5000 y 8090 y UDP 8889 y 8890 y ejecuta primero el broker.
 
 **Windows PowerShell**
 
@@ -43,4 +43,11 @@ En la otra terminal, `bash ./gradlew --console=plain runClient`. Escribe `REQUES
 
 - Windows: `.\gradlew.bat check`.
 - Linux: `bash ./gradlew check`.
-- Recorrido integrado en Linux: con JDK 21 en `JAVA_HOME` o en `PATH`, crea la distribución con `bash ./gradlew installDist` y ejecuta `python3 scripts/prueba-simulacion.py`. La prueba necesita los tres puertos locales libres. Lanza el broker y dos clientes, comprueba los eventos, espera la caducidad real del turno de 60 s, pausa y reanuda el simulador para verificar el watchdog y comprueba el cierre del hijo con SIGTERM. Reserva unos 70 segundos para el recorrido.
+- Recorrido integrado en Linux: con JDK 21 en `JAVA_HOME` o en `PATH`, crea la distribución con `bash ./gradlew installDist` y ejecuta `python3 scripts/prueba-simulacion.py`. La prueba necesita los cuatro puertos locales libres. Lanza el broker y dos clientes, comprueba los eventos, espera la caducidad real del turno de 60 s, pausa y reanuda el simulador para verificar el watchdog y comprueba el cierre del hijo con SIGTERM. Reserva unos 70 segundos para el recorrido.
+
+
+## Consultar la API HTTP
+
+Con el broker iniciado, abre otra terminal. En Windows, usa `Invoke-RestMethod http://127.0.0.1:8090/api/v1/queue`. En Linux, usa `curl --fail http://127.0.0.1:8090/api/v1/queue`. Cambia `queue` por `history` o `telemetry` para consultar los otros recursos del contrato.
+
+Para ver el historial con datos, en el cliente TCP simulado envía `REQUEST_TURN` y, cuando recibas `TURN_GRANTED`, envía `COMMAND:battery?` y `COMMAND:height?`. Verás `RESULT:100` y `RESULT:0cm`. Consulta de nuevo `/api/v1/history`. Las entradas duran mientras esté en marcha el broker.

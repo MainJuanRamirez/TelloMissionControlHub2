@@ -12,7 +12,8 @@ import kotlinx.coroutines.withContext
 class ClientHandler(
     private val socket: Socket,
     private val turnManager: TurnManager,
-    private val telemetryPublisher: TelemetryPublisher
+    private val telemetryPublisher: TelemetryPublisher,
+    private val queries: SimulatorQueries? = null
 ) {
     private val userId = UUID.randomUUID().toString()
 
@@ -83,6 +84,10 @@ class ClientHandler(
                                         "ERROR:NOT_ACTIVE"
                                     }
                                 }
+
+                                "COMMAND:battery?", "COMMAND:height?" ->
+                                    queries?.execute(userId, message.removePrefix("COMMAND:"))
+                                        ?: "ERROR:UNKNOWN_COMMAND"
 
                                 "QUIT" -> "BYE"
                                 else -> "ERROR:UNKNOWN_COMMAND"

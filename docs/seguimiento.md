@@ -58,8 +58,18 @@ El [contrato OpenAPI 3.1](openapi.yaml) recoge los tres GET exigidos por el enun
 | Validación directa con `jsonschema.Draft202012Validator` y comprobación de formatos | Ocho ejemplos válidos. Cinco casos inválidos rechazados, incluidos batería superior al 100 %, fecha incompleta y combinaciones incompatibles de estado y muestra. |
 | `git diff --check` | Sin avisos. |
 
-Para repetir la validación del documento fuera de Cloud, instala `openapi-spec-validator==0.7.2` en un entorno virtual Python y ejecuta `python -m openapi_spec_validator docs/openapi.yaml` desde la raíz. La prueba de conformidad mediante peticiones HTTP queda pendiente del servidor.
+Para repetir la validación del documento fuera de Cloud, instala `openapi-spec-validator==0.7.2` en un entorno virtual Python y ejecuta `python -m openapi_spec_validator docs/openapi.yaml` desde la raíz. La comprobación del documento se complementa con las peticiones del hito HTTP.
+
+## Hito de servicio HTTP (RA4)
+
+Se integró `HttpServer` en el proceso del broker, con consultas locales en `127.0.0.1:8090`. La cola se consulta como una instantánea del gestor de turnos y el historial de consultas simuladas se mantiene en memoria. La telemetría conserva la última muestra y su hora UTC aunque caduque. Las consultas de batería y altura solo salen hacia el simulador local, con un turno activo. El contrato de consulta HTTP se mantiene en [openapi.yaml](openapi.yaml).
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --no-daemon check installDist` | `BUILD SUCCESSFUL`. Seis pruebas pasaron, incluida la de HTTP inicial, método incorrecto y ruta desconocida. |
+| `python3 scripts/prueba-simulacion.py` | Cola y cambio de piloto verificados. El cliente en espera no generó entradas. Las dos consultas aceptadas se registraron en orden. Se observó `active → stale → active`, caducidad del turno tras 60,08 s y cierre del hijo. |
+| Validación de los JSON capturados por el script con `jsonschema.Draft202012Validator` y los esquemas 200 de OpenAPI | Nueve respuestas reales válidas: tres de cola, tres de historial y tres de telemetría. |
 
 ### Siguiente hito propuesto
 
-Implementar `HttpServer` dentro del broker y contrastar respuestas JSON reales contra el contrato. Preparar una lectura conjunta de titular y cola, registrar las órdenes ejecutadas y añadir a cada muestra una marca UTC de recepción. Confirmad en el aula las pruebas que podrá realizar cada integrante con el Tello físico.
+Revisar el servicio desde Windows e IntelliJ y continuar con RA5, comenzando por el diseño de la autenticación y TLS para TCP. Quedan pendientes el historial de órdenes de vuelo y las pruebas con el dispositivo físico, incluida la lectura de temperatura y velocidad.
