@@ -79,6 +79,19 @@ El [diseño](diseno-seguridad-tcp.md) especifica cómo preparar confianza TLS, a
 | `java scripts/PruebaTls.java <carpeta-de-los-almacenes>` con PKCS#12 generados por `keytool` | TLS 1.3 y byte recibido en la conexión de confianza. La negociación fue rechazada con nombre distinto y sin confianza en el certificado. |
 | `git diff --check` | Sin avisos. |
 
+## Comentarios en el código e integración TLS
+
+Los archivos propios de Kotlin, las pruebas y los scripts incluyen comentarios que explican su tarea y las partes menos evidentes del recorrido. Los comentarios también cubren la configuración del proyecto que mantenemos directamente. El README conserva las instrucciones de arranque y añade las cuatro variables TLS según el programa.
+
+El broker usa `SSLServerSocket` y el cliente verifica el certificado y su dirección con `SSLSocket`. El broker espera la negociación antes de ofrecer el saludo. La API HTTP de consultas continúa en la interfaz local y el simulador sigue comunicándose por UDP. En esta fase todavía no se solicitan credenciales de usuario ni se emiten tokens.
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon check installDist` | `BUILD SUCCESSFUL`. Seis pruebas pasaron y se generó la distribución. |
+| `python3 scripts/prueba-simulacion.py` | Ambos clientes negociaron TLS 1.3. Se rechazaron TCP en texto plano, un nombre distinto y un certificado sin confianza. Pasaron los recorridos de cola, historial, telemetría y cierre. |
+| Validación de los JSON del recorrido con `jsonschema.Draft202012Validator` | Nueve respuestas HTTP cumplieron OpenAPI. |
+| Comprobación de enlaces locales y `git diff --check` | Enlaces válidos y ningún aviso. |
+
 ### Siguiente hito propuesto
 
-Integrar el canal TLS en el broker y el cliente y ajustar la prueba de simulación para usar esos sockets. A continuación, implementar la autenticación y los tokens con los casos de aceptación del diseño. Queda pendiente reproducir la preparación de almacenes en Windows e IntelliJ.
+Añadir la autenticación de cuentas sobre el canal TLS. Después, conceder y revocar el UUID de turno según el [diseño de RA5](diseno-seguridad-tcp.md). Queda pendiente reproducir la configuración de los almacenes en Windows e IntelliJ.

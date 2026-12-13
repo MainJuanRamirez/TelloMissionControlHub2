@@ -30,6 +30,8 @@ class ProcessManager {
             "simulator.TelloSimulatorKt"
         )
 
+        // El simulador solo habla UDP. No necesita las contraseñas ni las rutas de TLS.
+        processBuilder.environment().keys.removeIf { it.startsWith("TELLO_TLS_", ignoreCase = true) }
         processBuilder.redirectErrorStream(true)
 
         val process = processBuilder.start()

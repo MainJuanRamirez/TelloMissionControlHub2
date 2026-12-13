@@ -2,7 +2,7 @@
 package server
 
 import java.io.IOException
-import java.net.Socket
+import javax.net.ssl.SSLSocket
 import java.util.UUID
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class ClientHandler(
-    private val socket: Socket,
+    private val socket: SSLSocket,
     private val turnManager: TurnManager,
     private val telemetryPublisher: TelemetryPublisher,
     private val queries: SimulatorQueries? = null
@@ -22,6 +22,9 @@ class ClientHandler(
         try {
             coroutineScope {
                 socket.use { clientSocket ->
+                    // Acordamos el canal cifrado antes de leer comandos o enviar WELCOME.
+                    clientSocket.soTimeout = 5_000
+                    clientSocket.startHandshake()
                     clientSocket.soTimeout = 30_000
 
                     val reader = clientSocket.getInputStream()

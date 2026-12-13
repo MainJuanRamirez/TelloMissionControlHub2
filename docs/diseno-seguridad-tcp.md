@@ -1,6 +1,6 @@
 # Diseño de autenticación y TLS para TCP (RA5)
 
-Este documento describe el diseño para el siguiente cambio del broker. En `212c609`, el broker y su cliente todavía usan TCP local sin TLS ni autenticación. La prueba de JDK de esta fase se ejecuta aparte del broker.
+Este documento conserva el diseño de RA5. En `212c609`, el broker y su cliente todavía usaban TCP local sin TLS. La sección de TLS ya se integró en el código y se verifica en la [prueba de integración](../scripts/prueba-simulacion.py). La autenticación y el token siguen pendientes. La prueba aislada de JDK continúa disponible para comprobar los dos almacenes por separado.
 
 ## Qué protege cada pieza
 
@@ -20,9 +20,9 @@ Cliente → AUTH dentro del canal TLS → broker verifica la cuenta
 Broker  → AUTH_OK → habilita eventos y peticiones
 ```
 
-La clave privada y el certificado del broker se guardarán en un PKCS#12 del servidor. El cliente tendrá otro almacén de confianza con la parte pública del certificado de laboratorio. Un almacén de confianza indica qué certificados acepta el cliente. Ambos extremos usarán Java 21 y la configuración segura de JSSE, la biblioteca TLS de Java. Se configurará la identificación del extremo con `SSLParameters.setEndpointIdentificationAlgorithm("HTTPS")`. Ese nombre selecciona cómo comprobar la dirección del certificado. El canal seguirá transportando líneas del protocolo TCP del proyecto.
+La clave privada y el certificado del broker se guardarán en un PKCS#12 del servidor. El cliente tendrá otro almacén de confianza con la parte pública del certificado de laboratorio. Un almacén de confianza indica qué certificados acepta el cliente. Ambos extremos usan Java 21 y JSSE, la biblioteca TLS de Java. El cliente configura la identificación del extremo con `SSLParameters.setEndpointIdentificationAlgorithm("HTTPS")`. Ese nombre selecciona cómo comprobar la dirección del certificado. El canal seguirá transportando líneas del protocolo TCP del proyecto.
 
-Antes de enviar credenciales, el cliente completará `startHandshake()`, la negociación TLS. El servidor limitará el tiempo de negociación y de autenticación y cerrará la conexión si falla cualquiera de ellas. La migración usará el mismo puerto local 5000 y requerirá actualizar cliente y broker juntos.
+Antes de enviar credenciales, el cliente completará `startHandshake()`, la negociación TLS. El servidor limita la espera de lectura durante la negociación TLS y cierra la conexión si falla. La espera de autenticación se añadirá junto con la identificación de cuentas. La migración usará el mismo puerto local 5000 y requerirá actualizar cliente y broker juntos.
 
 Para preparar material local del laboratorio, ejecutad estos comandos en una carpeta fuera del repositorio. Usad el `keytool` del JDK 21 y dejad que pida las contraseñas de los almacenes. Los comandos funcionan en Linux y en PowerShell si el JDK está en `PATH`.
 
@@ -61,12 +61,12 @@ Al liberar el turno, desconectarse o cumplir los 60 segundos, el gestor invalida
 
 La [prueba aislada](../scripts/PruebaTls.java) abre un puerto local temporal, negocia TLS y confirma que el servidor recibe un byte de prueba únicamente en el caso válido. Para repetirla, generad los dos PKCS#12 de la sección 1 con la misma contraseña temporal de laboratorio y ejecutad desde la raíz `java scripts/PruebaTls.java <carpeta-de-los-almacenes>` con el JDK 21. El programa solicita la contraseña. En automatización también acepta `TELLO_RA5_PROOF_PASS` en el entorno de la prueba.
 
-**Resultado en Linux.** Java 21 negoció TLS 1.3 con `127.0.0.1` al confiar en el certificado. Rechazó tanto un nombre que no figuraba en el SAN como el certificado de laboratorio al usar el almacén predeterminado del JDK. Esta ejecución comprueba JSSE y los almacenes de prueba. Los casos siguientes corresponden al broker y a su cliente cuando se implemente el diseño.
+**Resultado en Linux.** Java 21 negoció TLS 1.3 con `127.0.0.1` al confiar en el certificado. Rechazó tanto un nombre que no figuraba en el SAN como el certificado de laboratorio al usar el almacén predeterminado del JDK. Esta ejecución comprueba JSSE y los almacenes de prueba. Los casos siguientes separan los que ya se comprueban en el broker de los que quedan para la autenticación y el token.
 
 | Comprobación | Resultado esperado |
 | --- | --- |
-| Cliente del proyecto con certificado válido y dirección incluida en SAN | Negocia TLS e inicia la autenticación. |
-| Cliente con almacén incorrecto, nombre distinto o conexión en texto plano | La conexión no alcanza el manejador autenticado. |
+| Cliente del proyecto con certificado válido y dirección incluida en SAN | Verificado en Linux. Ambos clientes negociaron TLS 1.3 y recibieron `WELCOME`. |
+| Cliente sin el certificado de confianza, nombre distinto o conexión en texto plano | Verificado en Linux. El canal se rechazó antes de intercambiar mensajes de aplicación. |
 | Contraseña válida, inválida y comando anticipado | Solo las credenciales válidas habilitan turnos y telemetría. |
 | Usuario en espera, titular con token correcto y otra conexión que intenta reutilizarlo | Solo la conexión titular con la concesión vigente puede consultar el simulador. |
 | Liberación, caducidad y desconexión | El token anterior deja de servir. El siguiente cliente recibe un UUID diferente. |
