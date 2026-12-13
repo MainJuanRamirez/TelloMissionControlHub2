@@ -8,10 +8,15 @@ class ProcessManager {
 
     fun startSimulator(): Process {
 
+        val executableName = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+            "java.exe"
+        } else {
+            "java"
+        }
         val javaExecutable = Path.of(
             System.getProperty("java.home"),
             "bin",
-            "java.exe"
+            executableName
         ).toString()
 
         val classpath = System.getProperty("java.class.path")

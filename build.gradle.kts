@@ -1,4 +1,5 @@
 plugins {
+    application
     kotlin("jvm") version "2.4.20"
 }
 
@@ -11,6 +12,7 @@ repositories {
 
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     testImplementation(kotlin("test"))
 }
 
@@ -20,4 +22,14 @@ kotlin {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+application {
+    mainClass.set("server.MainKt")
+}
+
+tasks.register<JavaExec>("runClient") {
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("client.TelloClientKt")
+    standardInput = System.`in`
 }

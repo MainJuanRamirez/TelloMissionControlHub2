@@ -1,0 +1,103 @@
+package server
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+class BrokerHttpApi(
+    port: Int,
+    private val turnManager: TurnManager,
+    private val history: CommandHistory,
+    private val telemetry: TelemetryPublisher
+) : AutoCloseable {
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", port), 0)
+
+    init {
+        route("/api/v1/queue", ::queueBody)
+        route("/api/v1/history", ::historyBody)
+        route("/api/v1/telemetry", ::telemetryBody)
+    }
+
+    val port: Int get() = server.address.port
+
+    fun start() = server.start()
+
+    override fun close() = server.stop(0)
+
+    private fun route(path: String, body: () -> JsonObject) {
+        server.createContext(path) { exchange ->
+            exchange.use {
+                when {
+                    exchange.requestURI.path != path -> exchange.sendResponseHeaders(404, -1)
+                    exchange.requestMethod != "GET" -> {
+                        exchange.responseHeaders.set("Allow", "GET")
+                        exchange.sendResponseHeaders(405, -1)
+                    }
+                    else -> {
+                        val response = try {
+                            200 to body()
+                        } catch (e: Exception) {
+                            System.err.println("Error HTTP al consultar $path: ${e.message}")
+                            500 to buildJsonObject {
+                                put("code", "INTERNAL_ERROR")
+                                put("message", "No se pudo consultar el estado del broker.")
+                            }
+                        }
+                        exchange.sendJson(response.first, response.second)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun HttpExchange.sendJson(status: Int, body: JsonObject) {
+        val bytes = body.toString().toByteArray(Charsets.UTF_8)
+        responseHeaders.set("Content-Type", "application/json")
+        sendResponseHeaders(status, bytes.size.toLong())
+        responseBody.use { it.write(bytes) }
+    }
+
+    private fun queueBody(): JsonObject {
+        val state = runBlocking { turnManager.snapshot() }
+        return buildJsonObject {
+            put("pilot", state.pilot?.let(::JsonPrimitive) ?: JsonNull)
+            putJsonArray("waiting") { state.waiting.forEach { add(it) } }
+        }
+    }
+
+    private fun historyBody(): JsonObject = buildJsonObject {
+        putJsonArray("entries") {
+            history.snapshot().forEach { entry ->
+                add(buildJsonObject {
+                    put("id", entry.id)
+                    put("clientId", entry.clientId)
+                    put("command", entry.command)
+                    put("executedAt", entry.executedAt.toString())
+                })
+            }
+        }
+    }
+
+    private fun telemetryBody(): JsonObject {
+        val state = telemetry.snapshot()
+        return buildJsonObject {
+            put("status", state.status.name.lowercase())
+            val sample = state.sample
+            put("sample", if (sample == null) JsonNull else buildJsonObject {
+                put("receivedAt", checkNotNull(state.receivedAt).toString())
+                put("batteryPercent", sample.batteryPercent)
+                put("heightCm", sample.heightCm)
+                put("temperatureCelsius", JsonNull)
+                put("velocityMps", JsonNull)
+            })
+        }
+    }
+}
