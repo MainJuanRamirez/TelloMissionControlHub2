@@ -1,4 +1,4 @@
-"""Comprueba el arranque, la telemetría y el cierre en Linux con Python 3."""
+"""Comprueba el arranque, la caducidad y el cierre en Linux con Python 3."""
 
 import os
 from pathlib import Path
@@ -34,13 +34,13 @@ class Consola:
             self.pendientes.put(linea)
         self.pendientes.put(None)
 
-    def esperar(self, patron, cantidad=1):
-        limite = monotonic() + 10
+    def esperar(self, patron, cantidad=1, timeout=10):
+        limite = monotonic() + timeout
         while sum(re.fullmatch(patron, linea) is not None for linea in self.historial) < cantidad:
             try:
                 linea = self.pendientes.get(timeout=max(0, limite - monotonic()))
             except Empty as error:
-                raise AssertionError(f"{self.nombre}: falta {patron}") from error
+                raise TimeoutError(f"{self.nombre}: falta {patron}") from error
             if linea is None:
                 raise AssertionError(f"{self.nombre}: terminó mientras esperaba {patron}")
             self.historial.append(linea)
@@ -88,6 +88,44 @@ def comprobar_puerto_ocupado(lanzador):
             broker.cerrar()
 
 
+def comprobar_caducidad(titular, siguiente, solicitud):
+    limite = solicitud + 70
+    while monotonic() < limite:
+        # El tiempo de inactividad TCP es de 30 s. PING conserva ambas conexiones
+        # durante la prueba y no renueva el turno.
+        titular.enviar("PING")
+        siguiente.enviar("PING")
+        try:
+            siguiente.esperar(
+                "EVENT:TURN_ACTIVE", cantidad=2, timeout=min(10, max(0, limite - monotonic()))
+            )
+        except TimeoutError:
+            continue
+
+        transcurrido = monotonic() - solicitud
+        if transcurrido < 60:
+            raise AssertionError(f"El turno caducó antes de tiempo ({transcurrido:.2f} s)")
+        titular.enviar("RELEASE_TURN")
+        titular.esperar("ERROR:NOT_ACTIVE")
+        print(f"Turno reasignado por caducidad tras {transcurrido:.2f} s")
+        return
+
+    raise AssertionError("El siguiente cliente no recibió el turno por caducidad")
+
+
+def comprobar_watchdog(broker, pid):
+    activo = r"\[WATCHDOG\] Telemetría activa"
+    broker.esperar(activo)
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        broker.esperar(r"\[WATCHDOG\] 5 segundos sin telemetría")
+    finally:
+        os.kill(pid, signal.SIGCONT)
+
+    broker.esperar(activo, cantidad=2)
+    print("Watchdog: la telemetría caducó y volvió a estar activa")
+
+
 def main():
     proyecto = Path(__file__).resolve().parents[1]
     distribucion = proyecto / "build/install/TelloMissionControlHub"
@@ -112,16 +150,23 @@ def main():
         usuario_a.esperar("PONG")
         usuario_a.enviar("REQUEST_TURN")
         usuario_a.esperar("TURN_GRANTED")
+        usuario_a.esperar("EVENT:TURN_ACTIVE")
 
         usuario_b = Consola(cliente, "B")
         consolas.append(usuario_b)
         usuario_b.esperar("WELCOME")
         usuario_b.enviar("REQUEST_TURN")
         usuario_b.esperar("WAITING:1")
+        solicitud_b = monotonic()
         usuario_a.enviar("RELEASE_TURN")
         usuario_a.esperar("TURN_RELEASED")
         usuario_b.esperar("EVENT:TURN_ACTIVE")
         usuario_b.esperar("EVENT:TELEMETRY;bat=100;h=0", cantidad=2)
+
+        usuario_a.enviar("REQUEST_TURN")
+        usuario_a.esperar("WAITING:1")
+        comprobar_caducidad(usuario_b, usuario_a, solicitud_b)
+        comprobar_watchdog(broker, pid)
 
         for usuario in (usuario_a, usuario_b):
             usuario.enviar("QUIT")
