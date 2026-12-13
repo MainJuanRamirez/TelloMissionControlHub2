@@ -11,13 +11,15 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import security.AccountStore
 import security.TlsContexts
 
 class BrokerServer(
     private val port: Int = 5000,
     private val httpPort: Int = 8090,
     private val simulated: Boolean = false,
-    private val tls: SSLContext = TlsContexts.server()
+    private val tls: SSLContext = TlsContexts.server(),
+    private val accounts: AccountStore = AccountStore.fromEnvironment()
 ) {
     private val turnManager = TurnManager()
 
@@ -93,7 +95,7 @@ class BrokerServer(
                     }
 
                     launch {
-                        ClientHandler(clientSocket, turnManager, telemetryPublisher, queries).handle()
+                        ClientHandler(clientSocket, turnManager, telemetryPublisher, accounts, queries).handle()
                     }
                 }
             }

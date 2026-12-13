@@ -1,6 +1,8 @@
 """Comprueba el arranque, la caducidad y el cierre en Linux con Python 3."""
 
+import base64
 from datetime import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -200,6 +202,49 @@ def comprobar_rechazos_tls(certificado):
         raise AssertionError(f"Se aceptó un certificado no válido para {nombre}")
 
 
+def preparar_cuentas(carpeta):
+    # La prueba conoce dos claves aleatorias, pero el broker solo recibe sus resúmenes.
+    passwords = {usuario: secrets.token_urlsafe(24) for usuario in ("alumno-a", "alumno-b")}
+    entries = []
+    for usuario, password in passwords.items():
+        salt = secrets.token_bytes(16)
+        digest = hashlib.sha256(salt + password.encode("utf-8")).digest()
+        entries.append({
+            "username": usuario,
+            "saltBase64": base64.b64encode(salt).decode("ascii"),
+            "hashBase64": base64.b64encode(digest).decode("ascii"),
+        })
+    archivo = carpeta / "cuentas.json"
+    archivo.write_text(json.dumps(entries), encoding="utf-8")
+    return archivo, passwords
+
+
+def comprobar_rechazos_auth(certificado):
+    contexto = ssl.create_default_context(cafile=certificado)
+    intentos = [
+        b"REQUEST_TURN\n",
+        b'AUTH:{"username":"alumno-a","password":"incorrecta"}\n',
+        b'AUTH:{"username":"desconocido","password":"incorrecta"}\n',
+        b"AUTH:{\n",
+        b"X" * 4097,
+    ]
+    for intento in intentos:
+        with socket.create_connection(("127.0.0.1", 5000), timeout=3) as conexion:
+            with contexto.wrap_socket(conexion, server_hostname="127.0.0.1") as tls:
+                with tls.makefile("rb") as respuestas:
+                    tls.sendall(intento)
+                    assert respuestas.readline() == b"ERROR:AUTH_FAILED\n"
+                    assert respuestas.readline() == b""
+    # Una línea a medio escribir también debe terminar en cierre, sin enviar un saludo.
+    with socket.create_connection(("127.0.0.1", 5000), timeout=7) as conexion:
+        with contexto.wrap_socket(conexion, server_hostname="127.0.0.1") as tls:
+            with tls.makefile("rb") as respuestas:
+                tls.sendall(b"AUTH:{")
+                assert respuestas.readline() == b"ERROR:AUTH_FAILED\n"
+                assert respuestas.readline() == b""
+    print("Seis intentos de autenticación rechazados sin enviar avisos ni conceder turnos")
+
+
 def main():
     proyecto = Path(__file__).resolve().parents[1]
     distribucion = proyecto / "build/install/TelloMissionControlHub"
@@ -210,10 +255,12 @@ def main():
     cliente = [java, "-cp", str(distribucion / "lib/*"), "client.TelloClientKt"]
     with TemporaryDirectory(prefix="tello-tls-") as carpeta:
         entorno, certificado = preparar_tls(Path(carpeta), keytool)
-        probar_recorrido(lanzador, cliente, entorno, certificado)
+        archivo, passwords = preparar_cuentas(Path(carpeta))
+        entorno["TELLO_ACCOUNTS_FILE"] = str(archivo)
+        probar_recorrido(lanzador, cliente, entorno, certificado, passwords)
 
 
-def probar_recorrido(lanzador, cliente, entorno, certificado):
+def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
     comprobar_puerto_ocupado(lanzador, entorno)
     consolas = []
 
@@ -223,12 +270,15 @@ def probar_recorrido(lanzador, cliente, entorno, certificado):
         pid = int(broker.esperar(r"PID del simulador: \d+").split()[-1])
         broker.esperar(r"Broker iniciado en el puerto 5000 \(TLS\)")
         comprobar_rechazos_tls(certificado)
+        comprobar_rechazos_auth(certificado)
         assert consultar("queue") == {"pilot": None, "waiting": []}
         assert consultar("history") == {"entries": []}
 
-        usuario_a = Consola(cliente, "A", entorno)
+        datos_a = dict(entorno, TELLO_USERNAME="alumno-a", TELLO_PASSWORD=passwords["alumno-a"])
+        usuario_a = Consola(cliente, "A", datos_a)
         consolas.append(usuario_a)
         usuario_a.esperar(r"Canal seguro establecido \(TLSv1\.[23]\)\.")
+        usuario_a.esperar(r"Autenticación correcta\.")
         usuario_a.esperar("WELCOME")
         usuario_a.esperar("EVENT:TELEMETRY;bat=100;h=0", cantidad=2)
         usuario_a.enviar("PING")
@@ -237,9 +287,11 @@ def probar_recorrido(lanzador, cliente, entorno, certificado):
         usuario_a.esperar("TURN_GRANTED")
         usuario_a.esperar("EVENT:TURN_ACTIVE")
 
-        usuario_b = Consola(cliente, "B", entorno)
+        datos_b = dict(entorno, TELLO_USERNAME="alumno-b", TELLO_PASSWORD=passwords["alumno-b"])
+        usuario_b = Consola(cliente, "B", datos_b)
         consolas.append(usuario_b)
         usuario_b.esperar(r"Canal seguro establecido \(TLSv1\.[23]\)\.")
+        usuario_b.esperar(r"Autenticación correcta\.")
         usuario_b.esperar("WELCOME")
         usuario_b.enviar("REQUEST_TURN")
         usuario_b.esperar("WAITING:1")
