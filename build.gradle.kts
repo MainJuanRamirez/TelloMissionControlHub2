@@ -1,4 +1,5 @@
 plugins {
+    application
     kotlin("jvm") version "2.4.20"
 }
 
@@ -20,4 +21,14 @@ kotlin {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+application {
+    mainClass.set("server.MainKt")
+}
+
+tasks.register<JavaExec>("runClient") {
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("client.TelloClientKt")
+    standardInput = System.`in`
 }
