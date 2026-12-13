@@ -1,36 +1,111 @@
 package server
 
-import java.net.Socket
 import java.io.IOException
+import java.net.Socket
+import java.util.UUID
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ClientHandler(
-    private val socket: Socket
+    private val socket: Socket,
+    private val turnManager: TurnManager,
+    private val telemetryPublisher: TelemetryPublisher
 ) {
+    private val userId = UUID.randomUUID().toString()
 
-    fun handle() {
-
+    suspend fun handle() {
         try {
+            coroutineScope {
+                socket.use { clientSocket ->
+                    clientSocket.soTimeout = 30_000
 
-            socket.use { clientSocket ->
+                    val reader = clientSocket.getInputStream()
+                        .bufferedReader(Charsets.UTF_8)
+                    val writer = clientSocket.getOutputStream()
+                        .bufferedWriter(Charsets.UTF_8)
 
-                println("Atendiendo cliente")
+                    fun sendLine(message: String) {
+                        synchronized(writer) {
+                            writer.write("$message\n")
+                            writer.flush()
+                        }
+                    }
 
-                val writer = clientSocket
-                    .getOutputStream()
-                    .bufferedWriter(Charsets.UTF_8)
+                    sendLine("WELCOME")
 
-                writer.write("Bienvenido a Tello Mission Control Hub")
-                writer.newLine()
-                writer.flush()
+                    val notifications = launch {
+                        try {
+                            turnManager.activeTurn.collect { activeUser ->
+                                if (activeUser == userId) {
+                                    sendLine("EVENT:TURN_ACTIVE")
+                                }
+                            }
+                        } catch (e: IOException) {
+                            clientSocket.close()
+                        }
+                    }
+
+                    val telemetryNotifications = launch {
+                        try {
+                            telemetryPublisher.samples.collect { sample ->
+                                sendLine(
+                                    "EVENT:TELEMETRY;bat=${sample.batteryPercent};h=${sample.heightCm}"
+                                )
+                            }
+                        } catch (e: IOException) {
+                            clientSocket.close()
+                        }
+                    }
+
+                    try {
+                        while (true) {
+                            val message = reader.readLine() ?: break
+
+                            val response = when (message) {
+                                "PING" -> "PONG"
+
+                                "REQUEST_TURN" -> {
+                                    val position = turnManager.requestTurn(userId)
+                                    if (position == 0) {
+                                        "TURN_GRANTED"
+                                    } else {
+                                        "WAITING:$position"
+                                    }
+                                }
+
+                                "RELEASE_TURN" -> {
+                                    if (turnManager.releaseTurn(userId)) {
+                                        "TURN_RELEASED"
+                                    } else {
+                                        "ERROR:NOT_ACTIVE"
+                                    }
+                                }
+
+                                "QUIT" -> "BYE"
+                                else -> "ERROR:UNKNOWN_COMMAND"
+                            }
+
+                            sendLine(response)
+
+                            if (message == "QUIT") {
+                                break
+                            }
+                        }
+                    } finally {
+                        notifications.cancel()
+                        telemetryNotifications.cancel()
+                    }
+                }
             }
-
         } catch (e: IOException) {
-
-            println("Error del cliente: ${e.message}")
-
+            println("Conexión cerrada: ${e.message}")
         } finally {
-
-            println("Conexión del cliente finalizada")
+            withContext(NonCancellable) {
+                turnManager.disconnect(userId)
+            }
         }
     }
 }
