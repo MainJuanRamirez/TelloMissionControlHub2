@@ -1,5 +1,7 @@
 """Comprueba el arranque, la caducidad y el cierre en Linux con Python 3."""
 
+from datetime import datetime
+import json
 import os
 from pathlib import Path
 from queue import Empty, Queue
@@ -9,6 +11,7 @@ import socket
 import subprocess
 from threading import Thread
 from time import monotonic, sleep
+from urllib.request import urlopen
 
 
 class Consola:
@@ -106,23 +109,40 @@ def comprobar_caducidad(titular, siguiente, solicitud):
         if transcurrido < 60:
             raise AssertionError(f"El turno caducó antes de tiempo ({transcurrido:.2f} s)")
         titular.enviar("RELEASE_TURN")
-        titular.esperar("ERROR:NOT_ACTIVE")
+        titular.esperar("ERROR:NOT_ACTIVE", cantidad=2)
         print(f"Turno reasignado por caducidad tras {transcurrido:.2f} s")
         return
 
     raise AssertionError("El siguiente cliente no recibió el turno por caducidad")
 
 
+def consultar(recurso):
+    with urlopen(f"http://127.0.0.1:8090/api/v1/{recurso}", timeout=5) as respuesta:
+        assert respuesta.status == 200 and respuesta.headers.get_content_type() == "application/json"
+        cuerpo = json.load(respuesta)
+    print(f"HTTP {recurso}: {json.dumps(cuerpo)}", flush=True)
+    return cuerpo
+
+
 def comprobar_watchdog(broker, pid):
     activo = r"\[WATCHDOG\] Telemetría activa"
     broker.esperar(activo)
+    muestra_activa = consultar("telemetry")
+    assert muestra_activa["status"] == "active"
     os.kill(pid, signal.SIGSTOP)
     try:
         broker.esperar(r"\[WATCHDOG\] 5 segundos sin telemetría")
+        caducada = consultar("telemetry")
+        assert caducada["status"] == "stale" and caducada["sample"]["batteryPercent"] == 100
     finally:
         os.kill(pid, signal.SIGCONT)
 
     broker.esperar(activo, cantidad=2)
+    recuperada = consultar("telemetry")
+    assert recuperada["status"] == "active"
+    hora_recuperada = datetime.fromisoformat(recuperada["sample"]["receivedAt"].replace("Z", "+00:00"))
+    hora_caducada = datetime.fromisoformat(caducada["sample"]["receivedAt"].replace("Z", "+00:00"))
+    assert hora_recuperada > hora_caducada
     print("Watchdog: la telemetría caducó y volvió a estar activa")
 
 
@@ -141,6 +161,8 @@ def main():
         consolas.append(broker)
         pid = int(broker.esperar(r"PID del simulador: \d+").split()[-1])
         broker.esperar("Broker iniciado en el puerto 5000")
+        assert consultar("queue") == {"pilot": None, "waiting": []}
+        assert consultar("history") == {"entries": []}
 
         usuario_a = Consola(cliente, "A")
         consolas.append(usuario_a)
@@ -157,10 +179,27 @@ def main():
         usuario_b.esperar("WELCOME")
         usuario_b.enviar("REQUEST_TURN")
         usuario_b.esperar("WAITING:1")
+        cola = consultar("queue")
+        assert cola["pilot"] and len(cola["waiting"]) == 1
+        usuario_b.enviar("COMMAND:battery?")
+        usuario_b.esperar("ERROR:NOT_ACTIVE")
+        assert consultar("history") == {"entries": []}
+        usuario_a.enviar("COMMAND:battery?")
+        usuario_a.esperar("RESULT:100")
+        usuario_a.enviar("COMMAND:height?")
+        usuario_a.esperar("RESULT:0cm")
+        entradas = consultar("history")["entries"]
+        assert [entrada["command"] for entrada in entradas] == ["battery?", "height?"]
+        assert all(entrada["clientId"] == cola["pilot"] for entrada in entradas)
+        assert entradas[0]["id"] != entradas[1]["id"]
+        horas = [datetime.fromisoformat(entrada["executedAt"].replace("Z", "+00:00")) for entrada in entradas]
+        assert horas == sorted(horas)
+
         solicitud_b = monotonic()
         usuario_a.enviar("RELEASE_TURN")
         usuario_a.esperar("TURN_RELEASED")
         usuario_b.esperar("EVENT:TURN_ACTIVE")
+        assert consultar("queue") == {"pilot": cola["waiting"][0], "waiting": []}
         usuario_b.esperar("EVENT:TELEMETRY;bat=100;h=0", cantidad=2)
 
         usuario_a.enviar("REQUEST_TURN")

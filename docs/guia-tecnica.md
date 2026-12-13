@@ -89,14 +89,23 @@ Para probar la telemetría, el script pausa solo la JVM hija en Linux con SIGSTO
 
 ## Contrato de consultas HTTP (RA4)
 
-El [contrato OpenAPI](openapi.yaml) define qué solicita el cliente y cómo responde el broker. El enunciado pide diseñarlo antes de integrar `HttpServer` en el mismo proceso. Las consultas son `GET` y devuelven JSON. El contrato usa una URL base relativa para que se pueda elegir el puerto al configurar el servidor.
+El [contrato OpenAPI](openapi.yaml) define qué solicita el cliente y cómo responde el broker. El enunciado pide diseñarlo antes de integrar `HttpServer` en el mismo proceso. Las consultas son `GET` y devuelven JSON. El contrato usa una URL base relativa para que el cliente conserve las mismas rutas aunque cambie el puerto. El broker usa HTTP local en `127.0.0.1:8090`.
 
-| Consulta | Respuesta y origen previsto |
+| Consulta | Respuesta y origen |
 | --- | --- |
-| `/api/v1/queue` | `pilot` identifica al titular y vale `null` si el turno está libre. `waiting` es la cola FIFO, con el próximo titular primero. La implementación deberá leer ambos campos bajo el mismo Mutex del gestor de turnos, para que correspondan al mismo instante. |
-| `/api/v1/history` | `entries` empieza vacío y contiene las órdenes ejecutadas de la más antigua a la más reciente. Cada registro tendrá identificador de ejecución, identificador de cliente, orden y hora UTC. Las credenciales y los tokens quedan fuera de la respuesta. Falta crear el registro de ejecuciones. |
+| `/api/v1/queue` | `pilot` identifica al titular y vale `null` si el turno está libre. `waiting` es la cola FIFO, con el próximo titular primero. `TurnManager.snapshot()` lee ambos campos bajo el mismo Mutex, para que correspondan al mismo instante. |
+| `/api/v1/history` | `entries` empieza vacío y contiene las órdenes ejecutadas de la más antigua a la más reciente. Cada registro contiene identificador de ejecución, identificador de cliente, orden y hora UTC. `CommandHistory` solo registra consultas al simulador con respuesta correcta y conserva las entradas en memoria. |
 | `/api/v1/telemetry` | `status` vale `waiting`, `active` o `stale`. Antes de recibir datos, `sample` vale `null`. Al caducar la muestra se sigue devolviendo con su fecha original. La hora UTC permite situar una muestra; el reloj monotónico del watchdog mide su antigüedad. |
 
-La batería se expresa en porcentaje y la altura en centímetros. El contrato fija temperaturas en grados Celsius y velocidad por ejes en metros por segundo. El simulador actual publica batería y altura, de modo que temperatura y velocidad aparecen como `null` cuando faltan. En la implementación quedará por verificar la unidad recibida del dispositivo y convertirla a la unidad del contrato cuando corresponda.
+La batería se expresa en porcentaje y la altura en centímetros. El contrato fija temperaturas en grados Celsius y velocidad por ejes en metros por segundo. El simulador actual publica batería y altura, de modo que temperatura y velocidad aparecen como `null` cuando faltan. La lectura de temperatura y velocidad del Tello físico y su conversión a las unidades del contrato quedan pendientes.
 
-Una consulta sin datos devuelve HTTP 200 con la lista vacía o con el estado `waiting`, según el caso. HTTP 500 indica un fallo inesperado del broker y usa un cuerpo JSON común. Los ejemplos del YAML ilustran ambos casos. La validación del contrato comprueba el documento y sus ejemplos; la conformidad de las respuestas reales se comprobará al implementar el servicio.
+Una consulta sin datos devuelve HTTP 200 con la lista vacía o con el estado `waiting`, según el caso. HTTP 500 indica un fallo inesperado del broker y usa un cuerpo JSON común. Los ejemplos del YAML ilustran ambos casos. La prueba de integración consulta las rutas con el broker ejecutándose. El test de Kotlin comprueba el caso sin muestras y las respuestas 405 para un método incorrecto y 404 para un sufijo de ruta desconocido.
+
+
+### Cómo se llena el historial
+
+El cliente que tiene el turno puede pedir `COMMAND:battery?` o `COMMAND:height?` en modo simulado. El [manejador TCP](../src/main/kotlin/server/ClientHandler.kt) entrega la consulta a [SimulatorQueries](../src/main/kotlin/server/SimulatorQueries.kt), que revisa el titular y usa [DroneConnection](../src/main/kotlin/drone/DroneConnection.kt) para intercambiar el datagrama con el simulador local. Si hay una respuesta correcta, el [historial](../src/main/kotlin/server/CommandHistory.kt) guarda la ejecución y TCP devuelve `RESULT:…`. El cliente en espera recibe `ERROR:NOT_ACTIVE`. El modo físico mantiene estas consultas deshabilitadas.
+
+El Mutex del turno cubre la comprobación del titular y el intercambio UDP de lectura. Esto impide ceder el turno mientras esa consulta está en curso. Si el simulador no responde, la espera de hasta dos segundos también puede retrasar otras operaciones sobre la cola. El historial usa su propio monitor para copiar las entradas de forma coherente al atender una petición HTTP.
+
+[BrokerHttpApi](../src/main/kotlin/server/BrokerHttpApi.kt) arranca y se cierra con el broker. Convierte las instantáneas de la cola, el historial y la telemetría a JSON con kotlinx.serialization. El receptor conserva en una sola instantánea la muestra y su hora UTC para que la respuesta no pueda asociar datos de un datagrama con la marca de otro.

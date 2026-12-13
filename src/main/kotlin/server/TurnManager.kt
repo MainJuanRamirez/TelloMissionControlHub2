@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 
+data class TurnSnapshot(val pilot: String?, val waiting: List<String>)
+
 class TurnManager(turnDurationMillis: Long = 60_000) {
 
     private val mutex = Mutex()
@@ -62,6 +64,16 @@ class TurnManager(turnDurationMillis: Long = 60_000) {
                 expireLocked()
             }
         }
+    }
+
+    suspend fun snapshot(): TurnSnapshot = mutex.withLock {
+        expireLocked()
+        TurnSnapshot(activeUser, waitingQueue.toList())
+    }
+
+    suspend fun executeIfActive(userId: String, action: () -> String): String? = mutex.withLock {
+        expireLocked()
+        if (activeUser == userId) action() else null
     }
 
     suspend fun getActiveUser(): String? = mutex.withLock {
