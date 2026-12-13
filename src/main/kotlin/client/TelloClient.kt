@@ -12,6 +12,9 @@ import security.AccountStore
 import security.TlsContexts
 import kotlin.concurrent.thread
 
+// Aquí empieza el cliente de consola. Pide los datos de acceso, abre una conexión
+// con el servidor, espera el permiso para entrar y luego permite escribir órdenes.
+// La dirección 127.0.0.1 indica que el servidor está en el mismo ordenador.
 fun main() {
     try {
         val login = loginLine()
@@ -36,9 +39,13 @@ fun main() {
                 val reader = socket.getInputStream().bufferedReader(Charsets.UTF_8)
 
                 // Enviamos la contraseña después de comprobar el certificado del broker.
+                // reader recibe texto del servidor y writer lo envía. Cada mensaje termina con un
+                // salto de línea. flush() lo manda en ese momento, sin esperar a acumular más texto.
                 writer.write(login)
                 writer.newLine()
                 writer.flush()
+                // Recibir datos cifrados no demuestra que la cuenta sea válida.
+                // AUTH_OK es la respuesta que confirma que el usuario y la contraseña han sido aceptados.
                 if (reader.readLine() != "AUTH_OK") {
                     throw IOException("El broker rechazó la autenticación.")
                 }
@@ -50,12 +57,16 @@ fun main() {
                 val turnToken = AtomicReference<String?>(null)
 
                 // La consola puede seguir esperando entrada tras un cierre del servidor.
+                // Este hilo atiende el teclado. El hilo principal se queda escuchando al servidor,
+                // así que la batería y la altura siguen apareciendo aunque aún no estés escribiendo.
                 thread(isDaemon = true, name = "entrada-cliente") {
                     try {
                         while (true) {
                             val command = console.readLine()?.trim() ?: "QUIT"
                             if (command.isEmpty()) continue
 
+                            // when compara el comando con los casos de abajo. Si pide consultar o mover
+                            // el simulador, añade al mensaje el código del turno que recibió el cliente.
                             val outgoing = when (command) {
                                 "COMMAND:battery?", "COMMAND:height?", "COMMAND:takeoff", "COMMAND:land" -> {
                                     val token = turnToken.get()
@@ -107,6 +118,8 @@ private fun clientError(message: String, error: Exception): Nothing {
     exitProcess(1)
 }
 
+// El lanzador normal pide los datos en pantalla. El mismo cliente también admite
+// datos preparados en el entorno para que las pruebas no tengan que teclear.
 private fun loginLine(): String {
     val terminal = System.console()
     val username = System.getenv("TELLO_USERNAME") ?: terminal?.readLine("Usuario: ")

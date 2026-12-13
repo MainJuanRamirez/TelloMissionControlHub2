@@ -8,6 +8,8 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 
+// object reúne estas funciones en un único lugar. TLS protege lo que se envía por la red.
+// En este archivo se cargan los archivos que Java necesita antes de abrir la conexión.
 object TlsContexts {
     fun server(): SSLContext = withStore("TELLO_TLS_KEYSTORE") { store, password ->
         // El broker demuestra su identidad con el certificado y su clave privada.
@@ -27,6 +29,8 @@ object TlsContexts {
         variable: String,
         configure: (KeyStore, CharArray) -> SSLContext
     ): SSLContext {
+        // La ruta y la contraseña se reciben de la configuración del proceso.
+        // El código del proyecto no contiene la clave con la que se abre el archivo.
         val path = setting(variable)
         val password = setting("${variable}_PASSWORD").toCharArray()
         try {

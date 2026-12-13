@@ -7,6 +7,9 @@ import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.io.Closeable
 
+// Un socket es el extremo de la comunicación que abrimos para enviar mensajes.
+// UDP los envía uno a uno. Aquí enviamos la consulta y esperamos otro mensaje de vuelta.
+// El destino usa la dirección del Tello por defecto. El simulador pasa otra dirección.
 class DroneConnection(
     private val host: String = "192.168.10.1",
     private val port: Int = 8889,
@@ -26,6 +29,8 @@ class DroneConnection(
     @Synchronized
     fun sendCommand(command: String): String {
 
+        // La red lleva bytes, no objetos de Kotlin. UTF-8 permite convertir texto en bytes
+        // y recuperar el texto al recibir la respuesta.
         val data = command.toByteArray(Charsets.UTF_8)
 
         val packet = DatagramPacket(
@@ -52,6 +57,8 @@ class DroneConnection(
             )
         }
 
+        // El búfer puede ser mayor que la respuesta. Usamos solo los bytes que llegaron,
+        // indicados por el tamaño del mensaje, para no leer el espacio que sobra.
         return String(
             responsePacket.data,
             responsePacket.offset,

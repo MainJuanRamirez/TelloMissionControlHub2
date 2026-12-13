@@ -20,6 +20,8 @@ class ProcessManager {
             executableName
         ).toString()
 
+        // El classpath le indica a Java dónde están las clases de este proyecto.
+        // Se lo pasamos también al simulador, porque se inicia como otro programa.
         val classpath = System.getProperty("java.class.path")
 
         // Cada argumento va por separado. Así funcionan también las rutas con espacios.
@@ -36,6 +38,8 @@ class ProcessManager {
 
         val process = processBuilder.start()
 
+        // El simulador no espera órdenes por el teclado. Cerramos esa entrada y dejamos
+        // abierta su salida para poder mostrar los mensajes junto a los del servidor.
         process.outputStream.close()
 
         // Vaciamos la salida del simulador para que sus mensajes no lo dejen bloqueado.
@@ -64,6 +68,7 @@ class ProcessManager {
 
         try {
 
+            // Primero pedimos un cierre normal. waitFor devuelve si terminó dentro del plazo.
             process.destroy()
 
             if (!process.waitFor(2, TimeUnit.SECONDS)) {

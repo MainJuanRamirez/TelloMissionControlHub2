@@ -100,6 +100,8 @@ def comprobar_puerto_ocupado(lanzador, entorno):
 
 
 def comprobar_caducidad(titular, siguiente, solicitud):
+    # Deja pasar los 60 segundos reales del turno y espera el aviso en el otro cliente.
+    # Así comprobamos que el servidor hace el cambio aunque nadie haya escrito RELEASE_TURN.
     limite = solicitud + 70
     while monotonic() < limite:
         # El tiempo de inactividad TCP es de 30 s. PING conserva ambas conexiones
@@ -288,6 +290,8 @@ def main():
 
 
 def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
+    # Estas consolas hacen lo mismo que las tres pestañas del README: abren un servidor
+    # y dos clientes. El script les escribe comandos y compara las respuestas.
     comprobar_puerto_ocupado(lanzador, entorno)
     consolas = []
 

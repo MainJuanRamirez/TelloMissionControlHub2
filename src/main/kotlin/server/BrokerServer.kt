@@ -22,6 +22,8 @@ class BrokerServer(
     private val accounts: AccountStore = AccountStore.fromEnvironment()
 ) {
 
+    // Este método mantiene el servidor funcionando. Dispatchers.IO permite asignar
+    // las esperas de red a un grupo de hilos pensado para operaciones de entrada y salida.
     fun start() = runBlocking(Dispatchers.IO) {
         // Todas las conexiones de clientes pasan primero por un servidor que sabe hablar TLS.
         tls.serverSocketFactory.createServerSocket().use { serverSocket ->
@@ -30,6 +32,8 @@ class BrokerServer(
 
             val telemetryPublisher = TelemetryPublisher()
             val history = CommandHistory()
+            // Solo en la demo creamos el objeto capaz de enviar comandos al simulador.
+            // En el modo físico, esta ruta del programa no envía esos comandos.
             val simulator = if (simulated) SimulatorFlight(history) else null
             // En la demo hacen falta muestras recientes y, tras un fallo, un aterrizaje confirmado.
             val turnManager = TurnManager(hasTelemetry = {
@@ -48,6 +52,8 @@ class BrokerServer(
                     TelemetryReceiver(telemetryPublisher).listen()
                 }
 
+                // launch inicia una tarea que puede avanzar por separado. collect recibe cada
+                // muestra publicada y permite mostrarla en la consola del servidor.
                 launch {
                     telemetryPublisher.samples.collect { sample ->
                         println(
@@ -65,6 +71,8 @@ class BrokerServer(
                     }
                 }
 
+                // Este vigilante mira cuándo llegó el último dato. Solo escribe cuando hay un
+                // cambio de estado para que la consola no repita el mismo aviso cada medio segundo.
                 launch {
                     var previousStatus: TelemetryStatus? = null
 

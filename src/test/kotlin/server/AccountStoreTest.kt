@@ -11,6 +11,8 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonArray
 import security.AccountStore
 
+// Preparamos dos cuentas con la misma contraseña y comprobamos que el archivo guarda
+// sales y resúmenes diferentes. Luego probamos tanto accesos correctos como errores.
 class AccountStoreTest {
     @Test
     fun verificaLaCuentaYRechazaPeticionesInvalidas() {

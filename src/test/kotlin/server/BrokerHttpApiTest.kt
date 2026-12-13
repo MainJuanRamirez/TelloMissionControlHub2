@@ -9,6 +9,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
 
+// Consultamos el servidor igual que lo haría PowerShell y comparamos sus respuestas.
+// Usamos un puerto libre elegido por el sistema para no ocupar el puerto fijo de la demo.
 class BrokerHttpApiTest {
     @Test
     fun consultaElEstadoInicialYRechazaRutasOMetodosIncorrectos() {

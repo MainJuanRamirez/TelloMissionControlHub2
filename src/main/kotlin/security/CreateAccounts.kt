@@ -11,6 +11,8 @@ import kotlinx.serialization.json.JsonArray
 
 fun main(args: Array<String>) {
     require(args.size >= 2) { "Indica la ruta de salida y al menos un nombre de usuario." }
+    // El primer dato que recibe el programa es la ruta donde crear el archivo.
+    // Los demás datos son los nombres de las cuentas. Las contraseñas se piden después.
     val path = Path.of(args.first())
     val usernames = args.drop(1)
     require(usernames.all(AccountStore::validUsername) && usernames.distinct().size == usernames.size) {
@@ -18,6 +20,8 @@ fun main(args: Array<String>) {
     }
     require(!Files.exists(path)) { "El archivo de cuentas ya existe. Elige otra ruta." }
     val console = requireNotNull(System.console()) { "Ejecuta esta herramienta desde una terminal interactiva." }
+    // map recorre cada nombre y devuelve una fila de cuenta. readPassword permite
+    // escribir la contraseña sin que aparezca en la pantalla.
     val entries = usernames.map { username ->
         val password = requireNotNull(console.readPassword("Contraseña para %s: ", username)) {
             "La entrada de la contraseña se cerró."

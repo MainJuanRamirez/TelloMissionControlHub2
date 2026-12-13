@@ -10,6 +10,8 @@ class SimulatorFlight(
         DroneConnection(host = "127.0.0.1", responseTimeoutMillis = 300).use { it.sendCommand(command) }
     }
 ) {
+    // var guarda un valor que puede cambiar. Separamos dos preguntas: si el simulador
+    // podría estar en el aire y si ya decidimos que debe aterrizar antes de seguir.
     private var mayBeAirborne = false
     private var pendingLanding = false
 
@@ -22,6 +24,8 @@ class SimulatorFlight(
         return status == TelemetryStatus.ACTIVE && !pendingLanding
     }
 
+    // Aquí llegan comandos que ya superaron la comprobación del turno.
+    // Si el simulador confirma el comando, guardamos un registro con el nombre de quien lo envió.
     fun execute(userId: String, command: String): String {
         // Si se pierde la respuesta de despegue, el simulador podría haber recibido y ejecutado la orden.
         if (command == "takeoff") mayBeAirborne = true
@@ -37,6 +41,8 @@ class SimulatorFlight(
         return "RESULT:$response"
     }
 
+    // Este paso lo inicia el vigilante, no un cliente. Un ok confirma que el simulador
+    // ya puso la altura a cero. Antes de ese ok, el servidor conserva la pausa.
     fun landIfNeeded() {
         if (!pendingLanding) return
 

@@ -15,10 +15,14 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 class AccountStore private constructor(private val accounts: Map<String, Account>) {
+    // Cada cuenta guarda dos grupos de bytes: la sal, que es un valor aleatorio,
+    // y el resumen que resulta de combinarla con la contraseña. El archivo no guarda la contraseña.
     private data class Account(val salt: ByteArray, val hash: ByteArray)
 
     fun accepts(line: String): Boolean {
         if (!line.startsWith("AUTH:")) return false
+        // El cliente envía un texto con dos campos: usuario y contraseña. El operador ?: devuelve
+        // el resultado de la derecha si falta algo o el texto no se puede leer como se esperaba.
         val request = parseJson(line.removePrefix("AUTH:")) as? JsonObject ?: return false
         if (request.keys != setOf("username", "password")) return false
         val username = request.text("username") ?: return false
@@ -46,6 +50,8 @@ class AccountStore private constructor(private val accounts: Map<String, Account
             return load(Path.of(file))
         }
 
+        // La lista se lee una vez, al arrancar. Si el archivo tiene una fila incompleta o
+        // un nombre repetido, se detiene el arranque en vez de aceptar datos a medias.
         fun load(path: Path): AccountStore {
             val entries = parseJson(Files.readString(path)) as? JsonArray
             require(!entries.isNullOrEmpty()) { "El archivo de cuentas debe contener una lista de cuentas." }
@@ -69,6 +75,8 @@ class AccountStore private constructor(private val accounts: Map<String, Account
 
         fun validUsername(username: String): Boolean = usernamePattern.matches(username)
 
+        // Esta función prepara una fila nueva para el archivo. Base64 permite escribir
+        // los bytes de la sal y del resumen como texto dentro del JSON.
         fun createEntry(username: String, password: String): JsonObject {
             require(validUsername(username)) { "El nombre de cuenta no tiene un formato válido." }
             require(password.length in 1..MAX_PASSWORD_LENGTH) { "La longitud de la contraseña no es válida." }

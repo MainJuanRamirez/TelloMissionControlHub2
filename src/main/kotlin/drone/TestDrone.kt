@@ -4,6 +4,8 @@ package drone
 import java.io.IOException
 import java.net.SocketTimeoutException
 
+// args contiene las palabras que se escriben después del nombre del programa.
+// Esta prueba solo hace dos consultas y luego termina. Es útil para comprobar UDP por separado.
 fun main(args: Array<String>) {
 
     // El destino es el simulador local salvo que se elija explícitamente el dispositivo.
@@ -27,6 +29,7 @@ fun main(args: Array<String>) {
                 return
             }
 
+            // Primero comprobamos que el dispositivo responde. Solo entonces pedimos la batería.
             val battery = drone.sendCommand("battery?")
 
             println("Batería: $battery %")

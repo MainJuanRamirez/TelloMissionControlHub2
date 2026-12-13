@@ -19,6 +19,8 @@ class BrokerHttpApi(
     private val history: CommandHistory,
     private val telemetry: TelemetryPublisher
 ) : AutoCloseable {
+    // Esta es una puerta aparte para consultar el estado desde PowerShell o el navegador.
+    // Quien entra por aquí puede leer datos. Las acciones de los clientes usan otra conexión.
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", port), 0)
 
     init {
@@ -44,6 +46,8 @@ class BrokerHttpApi(
                         exchange.sendResponseHeaders(405, -1)
                     }
                     else -> {
+                        // El cuerpo es el texto que verá quien consulta. Si la lectura sale bien usamos 200.
+                        // Si el servidor falla al prepararlo, responde 500 con una explicación breve.
                         val response = try {
                             200 to body()
                         } catch (e: Exception) {
@@ -61,6 +65,8 @@ class BrokerHttpApi(
     }
 
     private fun HttpExchange.sendJson(status: Int, body: JsonObject) {
+        // JSON es texto con nombres y valores. Lo convertimos a bytes para indicar
+        // el tamaño exacto que tiene que leer quien recibe la respuesta.
         val bytes = body.toString().toByteArray(Charsets.UTF_8)
         responseHeaders.set("Content-Type", "application/json")
         sendResponseHeaders(status, bytes.size.toLong())
