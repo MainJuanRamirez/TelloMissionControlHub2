@@ -1,3 +1,4 @@
+// Atiende a un cliente y le envía tanto las respuestas a sus comandos como los avisos espontáneos.
 package server
 
 import java.io.IOException
@@ -29,6 +30,7 @@ class ClientHandler(
                         .bufferedWriter(Charsets.UTF_8)
 
                     fun sendLine(message: String) {
+                        // Los avisos y las respuestas comparten la salida. Escribimos una línea cada vez.
                         synchronized(writer) {
                             writer.write("$message\n")
                             writer.flush()
@@ -108,6 +110,7 @@ class ClientHandler(
         } catch (e: IOException) {
             println("Conexión cerrada: ${e.message}")
         } finally {
+            // Quitamos al cliente de la cola incluso si su tarea se ha cancelado.
             withContext(NonCancellable) {
                 turnManager.disconnect(userId)
             }

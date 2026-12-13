@@ -1,3 +1,4 @@
+// Recuerda la última muestra y reparte cada muestra nueva a los clientes conectados.
 package server
 
 import java.time.Instant
@@ -31,6 +32,7 @@ class TelemetryPublisher {
         val receivedAtNanos: Long
     )
 
+    // Un cliente nuevo recibe la última muestra; si se retrasa, puede saltarse las antiguas.
     private val _samples = MutableSharedFlow<TelemetrySample>(
         replay = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
@@ -43,6 +45,7 @@ class TelemetryPublisher {
 
     @Synchronized
     fun publish(sample: TelemetrySample) {
+        // La hora UTC sirve para mostrar cuándo llegó. El contador mide cuánto ha pasado.
         latest = ReceivedSample(sample, Instant.now(), System.nanoTime())
         _samples.tryEmit(sample)
     }

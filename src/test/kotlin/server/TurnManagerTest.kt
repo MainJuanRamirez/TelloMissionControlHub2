@@ -1,3 +1,4 @@
+// Comprueba los turnos cuando los clientes se apuntan, liberan el turno o compiten a la vez.
 package server
 
 import kotlinx.coroutines.CoroutineStart

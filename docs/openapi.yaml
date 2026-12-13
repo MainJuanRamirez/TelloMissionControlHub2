@@ -1,3 +1,4 @@
+# Describe lo que devuelve cada consulta HTTP y cómo debe verse su respuesta JSON.
 openapi: 3.1.0
 info:
   title: Tello Mission Control Hub

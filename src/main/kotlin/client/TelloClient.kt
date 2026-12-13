@@ -1,3 +1,4 @@
+// Lee comandos del teclado y muestra las respuestas y avisos que llegan del broker.
 package client
 
 import java.io.IOException

@@ -1,3 +1,4 @@
+// Escucha mensajes UDP con datos del dron y los convierte en valores que entiende Kotlin.
 package server
 
 import java.net.DatagramPacket
@@ -27,6 +28,7 @@ class TelemetryReceiver(
                 val packet = DatagramPacket(buffer, buffer.size)
 
                 try {
+                    // Al vencer la espera revisamos si el broker se está cerrando.
                     socket.receive(packet)
                 } catch (_: SocketTimeoutException) {
                     continue
@@ -57,6 +59,7 @@ class TelemetryReceiver(
             }
             .toMap()
 
+        // Solo publicamos muestras con batería y altura legibles.
         val battery = fields["bat"]?.toIntOrNull() ?: return null
         val height = fields["h"]?.toIntOrNull() ?: return null
 

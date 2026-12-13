@@ -1,3 +1,4 @@
+// Comprueba que dos clientes reciben la misma muestra y que otro puede leerla más tarde.
 package server
 
 import kotlinx.coroutines.CoroutineStart
