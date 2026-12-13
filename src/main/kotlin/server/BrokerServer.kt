@@ -21,7 +21,6 @@ class BrokerServer(
     private val tls: SSLContext = TlsContexts.server(),
     private val accounts: AccountStore = AccountStore.fromEnvironment()
 ) {
-    private val turnManager = TurnManager()
 
     fun start() = runBlocking(Dispatchers.IO) {
         // Todas las conexiones de clientes pasan primero por un servidor que sabe hablar TLS.
@@ -30,6 +29,10 @@ class BrokerServer(
             serverSocket.soTimeout = 1_000
 
             val telemetryPublisher = TelemetryPublisher()
+            // En la demo solo se permite consultar el simulador mientras llegan muestras recientes.
+            val turnManager = TurnManager(hasTelemetry = {
+                !simulated || telemetryPublisher.status() == TelemetryStatus.ACTIVE
+            })
             val history = CommandHistory()
             val queries = if (simulated) SimulatorQueries(turnManager, history) else null
 
@@ -55,9 +58,9 @@ class BrokerServer(
 
                 launch {
                     while (isActive) {
-                        // Revisar el plazo aquí permite cambiar el turno aunque nadie envíe comandos.
+                        // Revisa el plazo y la señal aunque ningún cliente esté enviando órdenes.
                         delay(250)
-                        turnManager.expireIfNeeded()
+                        turnManager.refresh()
                     }
                 }
 

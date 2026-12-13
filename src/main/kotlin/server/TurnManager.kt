@@ -15,7 +15,8 @@ class TurnGrant(val userId: String, val token: UUID, val startedAtNanos: Long)
 
 class TurnManager(
     turnDurationMillis: Long = 60_000,
-    private val nowNanos: () -> Long = System::nanoTime
+    private val nowNanos: () -> Long = System::nanoTime,
+    private val hasTelemetry: () -> Boolean = { true }
 ) {
 
     // Este cerrojo deja que una sola tarea compruebe o cambie la cola a la vez.
@@ -30,31 +31,23 @@ class TurnManager(
         get() = _activeTurn.value?.userId
 
     suspend fun requestTurn(userId: String): Int = mutex.withLock {
-        expireLocked()
+        val available = hasTelemetry()
+        refreshLocked(available)
+        if (activeUser == userId) return@withLock 0
 
-        when {
-            activeUser == userId -> 0
+        // Toda petición entra por el final de la cola, incluso si se acaba de recuperar la señal.
+        if (userId !in waitingQueue) waitingQueue.addLast(userId)
+        refreshLocked(available)
 
-            activeUser == null -> {
-                grantTurnLocked(userId)
-                0
-            }
-
-            else -> {
-                if (userId !in waitingQueue) {
-                    // Quien llega se coloca detrás de los que ya esperan.
-                    waitingQueue.addLast(userId)
-                }
-                waitingQueue.indexOf(userId) + 1
-            }
-        }
+        if (activeUser == userId) 0 else waitingQueue.indexOf(userId) + 1
     }
 
     suspend fun releaseTurn(userId: String): Boolean = mutex.withLock {
-        expireLocked()
+        refreshLocked()
 
         if (activeUser == userId) {
-            grantTurnLocked(waitingQueue.removeFirstOrNull())
+            grantTurnLocked(null)
+            refreshLocked()
             true
         } else {
             false
@@ -66,23 +59,25 @@ class TurnManager(
             waitingQueue.remove(userId)
 
             if (activeUser == userId) {
-                grantTurnLocked(waitingQueue.removeFirstOrNull())
-            } else {
-                expireLocked()
+                grantTurnLocked(null)
             }
+            refreshLocked()
         }
     }
 
     suspend fun snapshot(): TurnSnapshot = mutex.withLock {
-        expireLocked()
+        refreshLocked()
         TurnSnapshot(activeUser, waitingQueue.toList())
     }
 
     suspend fun executeIfAuthorized(userId: String, token: UUID?, action: () -> String): String = mutex.withLock {
-        expireLocked()
+        // Usamos la misma lectura de la señal para actualizar el turno y autorizar esta consulta.
+        val available = hasTelemetry()
+        refreshLocked(available)
         val grant = _activeTurn.value
         // Tener una copia del token de otra persona no da derecho a usar su turno.
         when {
+            !available -> "ERROR:TELEMETRY_UNAVAILABLE"
             grant == null || grant.userId != userId -> "ERROR:NOT_ACTIVE"
             grant.token != token -> "ERROR:INVALID_TOKEN"
             else -> action()
@@ -90,25 +85,35 @@ class TurnManager(
     }
 
     suspend fun getActiveUser(): String? = mutex.withLock {
-        expireLocked()
+        refreshLocked()
         activeUser
     }
 
     suspend fun getWaitingQueue(): List<String> = mutex.withLock {
-        expireLocked()
+        refreshLocked()
         waitingQueue.toList()
     }
 
-    suspend fun expireIfNeeded() {
+    suspend fun refresh() {
         mutex.withLock {
-            expireLocked()
+            refreshLocked()
         }
     }
 
-    // Se llama con el cerrojo puesto. Al vencer el plazo, pasa el primero de la cola.
-    private fun expireLocked() {
-        val grant = _activeTurn.value ?: return
-        if (nowNanos() - grant.startedAtNanos >= turnDurationNanos) {
+    // Actualizamos la cola bajo el mismo cerrojo que usamos para comprobar un permiso.
+    private fun refreshLocked(available: Boolean = hasTelemetry()) {
+        val grant = _activeTurn.value
+        if (!available) {
+            // Si dejamos de recibir datos, guardamos el puesto del titular, pero anulamos su código.
+            if (grant != null) {
+                waitingQueue.addFirst(grant.userId)
+                grantTurnLocked(null)
+            }
+            return
+        }
+
+        // Al volver las muestras se respeta el orden de espera y se crea un código nuevo.
+        if (grant == null || nowNanos() - grant.startedAtNanos >= turnDurationNanos) {
             grantTurnLocked(waitingQueue.removeFirstOrNull())
         }
     }

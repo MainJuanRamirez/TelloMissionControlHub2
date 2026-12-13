@@ -64,6 +64,7 @@ Sigue este orden. Los comentarios están dentro de los archivos y explican el pa
 | La contraseña de los certificados es incorrecta | Es la que elegiste en el paso 1 antes de crear `alumno-a` y `alumno-b`. |
 | Se rechaza la conexión | Abre primero el servidor y espera a que diga `Esperando conexiones...`. |
 | Se rechaza el inicio de sesión | Usa `alumno-a` o `alumno-b` con su propia contraseña de cuenta. |
+| Ves `ERROR:TELEMETRY_UNAVAILABLE` | El simulador todavía no envía datos recientes. El servidor guarda la cola y vuelve a avisar con `EVENT:TURN_ACTIVE` cuando recupera un turno. |
 | El puerto está ocupado | Cierra la demo anterior en la pestaña donde la arrancaste y vuelve a abrir el servidor. |
 
 ## Pruebas y documentación del proyecto

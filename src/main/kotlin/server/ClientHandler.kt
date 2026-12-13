@@ -62,11 +62,16 @@ class ClientHandler(
 
                     val notifications = launch {
                         try {
+                            var hadTurn = false
                             turnManager.activeTurn.collect { grant ->
-                                if (grant?.userId == userId) {
+                                val hasTurn = grant?.userId == userId
+                                if (hasTurn) {
                                     // El código del turno viaja solo a la conexión que lo ha recibido.
                                     sendLine("EVENT:TURN_ACTIVE;TOKEN:${grant.token}")
+                                } else if (hadTurn) {
+                                    sendLine("EVENT:TURN_REVOKED")
                                 }
+                                hadTurn = hasTurn
                             }
                         } catch (e: IOException) {
                             clientSocket.close()
