@@ -70,6 +70,15 @@ Se integró `HttpServer` en el proceso del broker, con consultas locales en `127
 | `python3 scripts/prueba-simulacion.py` | Cola y cambio de piloto verificados. El cliente en espera no generó entradas. Las dos consultas aceptadas se registraron en orden. Se observó `active → stale → active`, caducidad del turno tras 60,08 s y cierre del hijo. |
 | Validación de los JSON capturados por el script con `jsonschema.Draft202012Validator` y los esquemas 200 de OpenAPI | Nueve respuestas reales válidas: tres de cola, tres de historial y tres de telemetría. |
 
+## Hito de diseño de seguridad TCP (RA5)
+
+El [diseño](diseno-seguridad-tcp.md) especifica cómo preparar confianza TLS, autenticar cada conexión con el fichero de cuentas y autorizar consultas con un UUID por turno. Incluye la migración del protocolo, el alcance del servicio HTTP de solo consulta y los casos pendientes con broker y cliente reales. El código de la aplicación sigue en el estado del hito HTTP.
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `java scripts/PruebaTls.java <carpeta-de-los-almacenes>` con PKCS#12 generados por `keytool` | TLS 1.3 y byte recibido en la conexión de confianza. La negociación fue rechazada con nombre distinto y sin confianza en el certificado. |
+| `git diff --check` | Sin avisos. |
+
 ### Siguiente hito propuesto
 
-Revisar el servicio desde Windows e IntelliJ y continuar con RA5, comenzando por el diseño de la autenticación y TLS para TCP. Quedan pendientes el historial de órdenes de vuelo y las pruebas con el dispositivo físico, incluida la lectura de temperatura y velocidad.
+Integrar el canal TLS en el broker y el cliente y ajustar la prueba de simulación para usar esos sockets. A continuación, implementar la autenticación y los tokens con los casos de aceptación del diseño. Queda pendiente reproducir la preparación de almacenes en Windows e IntelliJ.

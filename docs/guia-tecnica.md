@@ -109,3 +109,8 @@ El cliente que tiene el turno puede pedir `COMMAND:battery?` o `COMMAND:height?`
 El Mutex del turno cubre la comprobación del titular y el intercambio UDP de lectura. Esto impide ceder el turno mientras esa consulta está en curso. Si el simulador no responde, la espera de hasta dos segundos también puede retrasar otras operaciones sobre la cola. El historial usa su propio monitor para copiar las entradas de forma coherente al atender una petición HTTP.
 
 [BrokerHttpApi](../src/main/kotlin/server/BrokerHttpApi.kt) arranca y se cierra con el broker. Convierte las instantáneas de la cola, el historial y la telemetría a JSON con kotlinx.serialization. El receptor conserva en una sola instantánea la muestra y su hora UTC para que la respuesta no pueda asociar datos de un datagrama con la marca de otro.
+
+
+## Diseño de seguridad TCP (RA5)
+
+El [diseño de autenticación y TLS](diseno-seguridad-tcp.md) describe la migración prevista del puerto 5000. Explica cómo verificar el certificado antes de enviar credenciales, cómo gestionar la cuenta tras la negociación TLS y qué relación tiene el token con el turno. Distingue la comprobación aislada con Java 21 de las pruebas de integración que aún requieren modificar el broker y sus clientes.

@@ -5,6 +5,7 @@ Proyecto de DAM (M490) en Kotlin/JVM. Un servidor intermediario coordina el turn
 - [Guía técnica y recorridos](docs/guia-tecnica.md)
 - [Seguimiento por RA y evidencias](docs/seguimiento.md)
 - [Contrato OpenAPI de las consultas HTTP](docs/openapi.yaml)
+- [Diseño de autenticación, TLS y tokens TCP](docs/diseno-seguridad-tcp.md)
 
 ## Requisitos
 
