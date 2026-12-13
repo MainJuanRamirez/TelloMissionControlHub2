@@ -92,6 +92,17 @@ El broker usa `SSLServerSocket` y el cliente verifica el certificado y su direcc
 | Validación de los JSON del recorrido con `jsonschema.Draft202012Validator` | Nueve respuestas HTTP cumplieron OpenAPI. |
 | Comprobación de enlaces locales y `git diff --check` | Enlaces válidos y ningún aviso. |
 
+## Hito de autenticación de cuentas
+
+El cliente envía la identificación una vez verificado el certificado TLS. El broker lee el archivo indicado en `TELLO_ACCOUNTS_FILE`, comprueba el resumen SHA-256 con la sal de esa cuenta y habilita turnos y avisos solo después de responder `AUTH_OK`. La herramienta `CreateAccountsKt` pide contraseñas en una terminal, escribe solo resúmenes y sales y evita sobrescribir un archivo existente. Las cuentas se cargan al arrancar. [Preparación de cuentas y arranque](../README.md#crear-las-cuentas-de-prueba).
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon check installDist` | `BUILD SUCCESSFUL`. Siete pruebas sin fallos, incluida la verificación del archivo de cuentas y de peticiones inválidas. |
+| Herramienta `security.CreateAccountsKt` desde una terminal de prueba | Creó dos cuentas con sales diferentes, sin contraseña en el archivo. Se comprobó el permiso `0600` en Linux y se rechazó sobrescribir el archivo. |
+| `python3 scripts/prueba-simulacion.py` | Dos clientes válidos y seis intentos rechazados: comando anticipado, contraseña incorrecta, cuenta desconocida, JSON inválido, línea demasiado larga y línea incompleta. Pasaron los recorridos de cola, historial, telemetría y cierre. |
+| Validación de los JSON capturados por el script con `jsonschema.Draft202012Validator` | Nueve respuestas HTTP siguieron cumpliendo los esquemas de OpenAPI. |
+
 ### Siguiente hito propuesto
 
-Añadir la autenticación de cuentas sobre el canal TLS. Después, conceder y revocar el UUID de turno según el [diseño de RA5](diseno-seguridad-tcp.md). Queda pendiente reproducir la configuración de los almacenes en Windows e IntelliJ.
+Conceder y revocar el UUID de turno según el [diseño de RA5](diseno-seguridad-tcp.md). Queda pendiente ejecutar el alta y el inicio de sesión desde Windows e IntelliJ.

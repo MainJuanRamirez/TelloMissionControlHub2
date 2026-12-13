@@ -1,7 +1,10 @@
 // Atiende a un cliente y le envía tanto las respuestas a sus comandos como los avisos espontáneos.
 package server
 
+import java.io.BufferedReader
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLSocket
 import java.util.UUID
 import kotlinx.coroutines.NonCancellable
@@ -9,23 +12,25 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import security.AccountStore
 
 class ClientHandler(
     private val socket: SSLSocket,
     private val turnManager: TurnManager,
     private val telemetryPublisher: TelemetryPublisher,
+    private val accounts: AccountStore,
     private val queries: SimulatorQueries? = null
 ) {
     private val userId = UUID.randomUUID().toString()
 
     suspend fun handle() {
+        var authenticated = false
         try {
             coroutineScope {
                 socket.use { clientSocket ->
                     // Acordamos el canal cifrado antes de leer comandos o enviar WELCOME.
                     clientSocket.soTimeout = 5_000
                     clientSocket.startHandshake()
-                    clientSocket.soTimeout = 30_000
 
                     val reader = clientSocket.getInputStream()
                         .bufferedReader(Charsets.UTF_8)
@@ -40,6 +45,19 @@ class ClientHandler(
                         }
                     }
 
+                    // Solo una sesión identificada puede entrar a la cola o escuchar los avisos.
+                    val login = try {
+                        readLogin(reader)
+                    } catch (_: SocketTimeoutException) {
+                        null
+                    }
+                    if (login == null || !accounts.accepts(login)) {
+                        sendLine("ERROR:AUTH_FAILED")
+                        return@coroutineScope
+                    }
+                    authenticated = true
+                    clientSocket.soTimeout = 30_000
+                    sendLine("AUTH_OK")
                     sendLine("WELCOME")
 
                     val notifications = launch {
@@ -114,9 +132,28 @@ class ClientHandler(
             println("Conexión cerrada: ${e.message}")
         } finally {
             // Quitamos al cliente de la cola incluso si su tarea se ha cancelado.
-            withContext(NonCancellable) {
-                turnManager.disconnect(userId)
+            if (authenticated) {
+                withContext(NonCancellable) {
+                    turnManager.disconnect(userId)
+                }
             }
         }
+    }
+
+    private fun readLogin(reader: BufferedReader): String? {
+        // El plazo cubre toda la línea, aunque el otro extremo envíe un carácter de vez en cuando.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        val line = StringBuilder()
+        while (line.length <= AccountStore.MAX_AUTH_LINE) {
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0) return null
+            socket.soTimeout = TimeUnit.NANOSECONDS.toMillis(remaining).coerceAtLeast(1).toInt()
+            when (val next = reader.read()) {
+                -1 -> return null
+                '\n'.code -> return line.toString().removeSuffix("\r")
+                else -> line.append(next.toChar())
+            }
+        }
+        return null
     }
 }

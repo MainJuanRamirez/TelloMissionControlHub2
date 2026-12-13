@@ -37,6 +37,18 @@ $env:TELLO_TLS_KEYSTORE_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host '
 
 Para el cliente, usa sus dos variables y la ruta y contraseña de `confianza.p12`. Conserva los archivos PKCS#12 y las contraseñas fuera de Git. Al conectar, el cliente muestra el protocolo negociado, por ejemplo `Canal seguro establecido (TLSv1.3).`.
 
+## Crear las cuentas de prueba
+
+Primero genera la distribución con `bash ./gradlew installDist` en Linux o `.\gradlew.bat installDist` en Windows. Desde una terminal interactiva y con Java 21 en la ruta de búsqueda, ejecuta:
+
+```text
+java -cp "build/install/TelloMissionControlHub/lib/*" security.CreateAccountsKt "/ruta/local/cuentas.json" alumno-a alumno-b
+```
+
+Sustituye la ruta por la de una carpeta existente fuera del repositorio. La herramienta pide una contraseña por cuenta sin mostrar lo que escribes. Crea un archivo nuevo con los resúmenes y sus sales y rechaza sobrescribir uno existente. Configura `TELLO_ACCOUNTS_FILE` con esa ruta en el proceso **broker**.
+
+Si ejecutas el cliente directamente en una terminal, te pedirá usuario y contraseña. Desde IntelliJ o `runClient` de Gradle, configura `TELLO_USERNAME` y `TELLO_PASSWORD` en la ejecución local del **cliente** si no hay una consola interactiva. Evita guardar esas variables en una configuración de ejecución compartida. En Linux puedes ejecutar el cliente directamente con `java -cp "build/install/TelloMissionControlHub/lib/*" client.TelloClientKt` para usar la entrada de contraseña sin eco. Tras verificar TLS y las credenciales, verás `Autenticación correcta.` y `WELCOME`.
+
 ## Arrancar en IntelliJ IDEA
 
 1. Abre la raíz como proyecto Gradle. Selecciona JDK 21 en la configuración del proyecto y en **Gradle JVM**. Selecciona el Wrapper como distribución de Gradle.
@@ -70,7 +82,7 @@ En la otra terminal, `bash ./gradlew --console=plain runClient`. Escribe `REQUES
 
 - Windows: `.\gradlew.bat check`.
 - Linux: `bash ./gradlew check`.
-- Recorrido integrado en Linux: con JDK 21 en `JAVA_HOME` o en `PATH`, crea la distribución con `bash ./gradlew installDist` y ejecuta `python3 scripts/prueba-simulacion.py`. La prueba necesita los cuatro puertos locales libres y el `keytool` del JDK 21. Crea y borra sus propios certificados temporales. Lanza el broker y dos clientes, comprueba los eventos, espera la caducidad real del turno de 60 s, pausa y reanuda el simulador para verificar el watchdog y comprueba el cierre del hijo con SIGTERM. Reserva unos 70 segundos para el recorrido.
+- Recorrido integrado en Linux: con JDK 21 en `JAVA_HOME` o en `PATH`, crea la distribución con `bash ./gradlew installDist` y ejecuta `python3 scripts/prueba-simulacion.py`. La prueba necesita los cuatro puertos locales libres y el `keytool` del JDK 21. Crea y borra sus propios certificados y cuentas temporales. Lanza el broker y dos clientes, comprueba los eventos, espera la caducidad real del turno de 60 s, pausa y reanuda el simulador para verificar el watchdog y comprueba el cierre del hijo con SIGTERM. Reserva unos 70 segundos para el recorrido.
 
 
 ## Consultar la API HTTP

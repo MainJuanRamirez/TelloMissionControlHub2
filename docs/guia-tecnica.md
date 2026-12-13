@@ -114,3 +114,10 @@ El Mutex del turno cubre la comprobación del titular y el intercambio UDP de le
 ## Diseño de seguridad TCP (RA5)
 
 El [diseño de autenticación y TLS](diseno-seguridad-tcp.md) describe la migración del puerto 5000 y las fases de autenticación y token que quedan pendientes. Explica cómo verificar el certificado antes de enviar credenciales, cómo gestionar la cuenta tras la negociación TLS y qué relación tiene el token con el turno. Distingue la comprobación aislada con Java 21 de la prueba integrada que usa el broker y dos clientes reales en modo simulado.
+
+
+### Inicio de sesión en el cliente TCP
+
+Antes de conectar, [TelloClient.kt](../src/main/kotlin/client/TelloClient.kt) recoge las credenciales. Espera a que Java verifique la identidad del broker por TLS antes de enviarlas. [ClientHandler.kt](../src/main/kotlin/server/ClientHandler.kt) lee la primera línea con un límite de tamaño y de tiempo. [AccountStore.kt](../src/main/kotlin/security/AccountStore.kt) busca la cuenta y comprueba que la contraseña produce el resumen guardado con la sal de esa cuenta. El archivo se lee al iniciar el broker, de modo que cambiarlo requiere reiniciar el proceso.
+
+Si la contraseña coincide, el cliente recibe `AUTH_OK` y después `WELCOME`. A partir de ahí el broker habilita la cola y la suscripción de telemetría. Si la cuenta no existe, la contraseña no coincide o la primera línea no es una solicitud de login válida, llega `ERROR:AUTH_FAILED` y se cierra la conexión. Los UUID de sesión internos siguen separados del nombre de usuario. El token de turno todavía corresponde al hito siguiente.
