@@ -18,6 +18,8 @@ fun main(args: Array<String>) {
     println("Conectando con: $host")
 
     try {
+        // El programa usa la dirección que acaba de elegir y abre una sola conversación. use asegura que
+        // el extremo de red se cierre aunque haya un return antes de llegar al final.
         DroneConnection(host).use { drone ->
 
             val response = drone.sendCommand("command")

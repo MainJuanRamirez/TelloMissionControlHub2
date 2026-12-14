@@ -20,10 +20,14 @@ class CommandHistory {
     // Las entradas se guardan en la memoria del servidor. Al apagarlo desaparecen.
     // Este método también registra el aterrizaje automático como acción del vigilante.
     fun record(clientId: String, command: String) {
+        // Cada entrada recibe su propio código y una marca de hora. Así podemos distinguir
+        // dos consultas iguales hechas por la misma persona en momentos distintos.
         entries.add(ExecutedCommand(UUID.randomUUID().toString(), clientId, command, Instant.now()))
     }
 
     // La API recibe una copia ordenada. Puede leerla mientras llegan otras consultas.
     @Synchronized
+    // sortedBy prepara otra lista ordenada por hora para la consulta HTTP.
+    // El consumidor puede recorrerla sin modificar el historial que usa el servidor.
     fun snapshot(): List<ExecutedCommand> = entries.sortedBy { it.executedAt }
 }

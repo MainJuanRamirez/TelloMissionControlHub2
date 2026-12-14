@@ -81,6 +81,7 @@ class PruebaTls {
         var cliente = SSLContext.getInstance("TLS");
         cliente.init(null, confianza.getTrustManagers(), null);
 
+        // El primer caso funciona. Los otros cambian uno de los requisitos de confianza para ver cuándo Java rechaza la conexión.
         comprobar(servidor, cliente, "127.0.0.1", true);
         comprobar(servidor, cliente, "otro.example", false);
         comprobar(servidor, SSLContext.getDefault(), "127.0.0.1", false);

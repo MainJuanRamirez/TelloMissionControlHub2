@@ -35,6 +35,8 @@ class TurnManager(
     // El resultado es 0 si el usuario ya tiene el turno. Si debe esperar, se devuelve
     // su posición empezando por 1. Pedirlo otra vez no añade una copia de su nombre.
     suspend fun requestTurn(userId: String): Int = mutex.withLock {
+        // Antes de dar el turno hacemos una lectura de si el simulador está disponible.
+        // Decidir con esa misma lectura evita que la primera y la segunda parte de la petición usen estados distintos.
         val available = hasTelemetry()
         refreshLocked(available)
         if (activeUser == userId) return@withLock 0
@@ -89,6 +91,8 @@ class TurnManager(
         when {
             !available -> "ERROR:TELEMETRY_UNAVAILABLE"
             grant == null || grant.userId != userId -> "ERROR:NOT_ACTIVE"
+            // El nombre de la conexión y el código deben coincidir con la concesión que está vigente.
+            // Un código válido en un turno anterior ya no autoriza a ese cliente en un turno nuevo.
             grant.token != token -> "ERROR:INVALID_TOKEN"
             else -> action()
         }
@@ -122,6 +126,8 @@ class TurnManager(
         if (!available) {
             // Si dejamos de recibir datos, guardamos el puesto del titular, pero anulamos su código.
             if (grant != null) {
+                // El titular vuelve al principio durante la pausa porque ya había esperado su turno.
+                // Nadie recibe otro código hasta que el vigilante permite reabrir el acceso.
                 waitingQueue.addFirst(grant.userId)
                 grantTurnLocked(null)
             }
@@ -136,6 +142,8 @@ class TurnManager(
 
     private fun grantTurnLocked(userId: String?) {
         // Al cambiar el turno desaparece el permiso anterior, incluso si vuelve la misma persona.
+        // Si hay un siguiente usuario, let crea para él una concesión con un código nuevo y su hora de inicio.
+        // Si no queda nadie, el resultado es null y podemos mostrar que el turno está libre.
         _activeTurn.value = userId?.let { TurnGrant(it, UUID.randomUUID(), nowNanos()) }
     }
 

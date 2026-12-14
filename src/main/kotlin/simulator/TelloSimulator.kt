@@ -12,6 +12,8 @@ fun main() {
     // Usa el puerto 8889 para oír peticiones y envía batería y altura al puerto 8890.
     val address = InetAddress.getByName("127.0.0.1")
     val telemetryInterval = TimeUnit.SECONDS.toNanos(1)
+    // El vuelo de la demo se representa con este número. Empieza en el suelo.
+    // La orden de despegue pone 50, la de aterrizaje vuelve a poner cero.
     var heightCm = 0
 
     DatagramSocket(8889, address).use { socket ->
@@ -31,6 +33,8 @@ fun main() {
             val now = System.nanoTime()
 
             if (now - lastTelemetryAt >= telemetryInterval) {
+                // Convertimos la lectura actual en un texto como bat:100;h:50;.
+                // Luego lo enviamos al servidor aunque ningún cliente haya pedido medir la altura.
                 val telemetryBytes = "bat:100;h:$heightCm;".toByteArray(Charsets.UTF_8)
                 val telemetryPacket = DatagramPacket(
                     telemetryBytes,
@@ -50,6 +54,8 @@ fun main() {
                 continue
             }
 
+            // Leemos solo los bytes de la orden recibida. trim quita espacios sobrantes al principio
+            // y al final, antes de comparar el texto con las órdenes que entiende el simulador.
             val command = String(
                 request.data,
                 request.offset,

@@ -24,6 +24,8 @@ class AccountStore private constructor(private val accounts: Map<String, Account
         // El cliente envía un texto con dos campos: usuario y contraseña. El operador ?: devuelve
         // el resultado de la derecha si falta algo o el texto no se puede leer como se esperaba.
         val request = parseJson(line.removePrefix("AUTH:")) as? JsonObject ?: return false
+        // Comparamos los nombres de los campos, no su orden. Un campo ausente o extra indica
+        // que el mensaje no tiene el formato que espera el servidor.
         if (request.keys != setOf("username", "password")) return false
         val username = request.text("username") ?: return false
         val password = request.text("password") ?: return false
@@ -32,6 +34,8 @@ class AccountStore private constructor(private val accounts: Map<String, Account
         // Una cuenta desconocida también pasa por el cálculo del resumen antes del rechazo.
         val account = accounts[username]
         val expected = account ?: emptyAccount
+        // Calculamos el resumen del texto recibido con la sal de esa cuenta. isEqual compara los bytes
+        // del resultado, sin convertirlos a texto ni comparar contraseñas en claro.
         val matches = MessageDigest.isEqual(expected.hash, digest(expected.salt, password))
         return account != null && matches
     }
@@ -66,6 +70,8 @@ class AccountStore private constructor(private val accounts: Map<String, Account
                     data?.keys == setOf("username", "saltBase64", "hashBase64") &&
                         username != null && validUsername(username) && salt?.size == 16 && hash?.size == 32
                 ) { "Cuenta inválida en la posición ${index + 1}." }
+                // El mapa guarda una cuenta por nombre. Si ese nombre ya estaba en el mapa, el archivo sería ambiguo
+                // y la comprobación hace que el servidor se detenga antes de admitir conexiones.
                 require(accounts.putIfAbsent(username, Account(salt, hash)) == null) {
                     "El archivo contiene un nombre de usuario repetido."
                 }

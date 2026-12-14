@@ -44,6 +44,8 @@ class TelemetryPublisher {
     // los clientes se suscriban, y reservamos _samples para quien publica los datos.
     val samples = _samples.asSharedFlow()
 
+    // El servidor que escucha las muestras y el que contesta consultas pueden usar hilos distintos.
+    // Volatile hace que ambos puedan ver la referencia más reciente guardada en latest.
     @Volatile
     private var latest: ReceivedSample? = null
 
@@ -60,6 +62,8 @@ class TelemetryPublisher {
     // caducó, se conserva para poder saber qué llegó antes de perder la señal.
     fun snapshot(maxAgeMillis: Long = 5_000): TelemetrySnapshot {
         val received = latest ?: return TelemetrySnapshot(TelemetryStatus.WAITING, null, null)
+        // Restamos dos lecturas del mismo contador para medir el tiempo transcurrido.
+        // Eso sigue funcionando si Windows cambia la hora del reloj.
         val age = System.nanoTime() - received.receivedAtNanos
         val status = if (age >= TimeUnit.MILLISECONDS.toNanos(maxAgeMillis)) {
             TelemetryStatus.STALE

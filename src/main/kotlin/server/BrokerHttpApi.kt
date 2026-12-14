@@ -24,6 +24,8 @@ class BrokerHttpApi(
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", port), 0)
 
     init {
+        // Cada ruta es una dirección de consulta. La conectamos con la función que construye
+        // la respuesta. El doble signo :: pasa la función para usarla más tarde, cuando llegue una petición.
         route("/api/v1/queue", ::queueBody)
         route("/api/v1/history", ::historyBody)
         route("/api/v1/telemetry", ::telemetryBody)
@@ -41,6 +43,8 @@ class BrokerHttpApi(
             exchange.use {
                 when {
                     exchange.requestURI.path != path -> exchange.sendResponseHeaders(404, -1)
+                    // GET equivale a «quiero leer». Si este programa recibe otro tipo de petición,
+                    // devuelve 405 e indica cuál admite. Aquí no se piden turnos ni se mueve el simulador.
                     exchange.requestMethod != "GET" -> {
                         exchange.responseHeaders.set("Allow", "GET")
                         exchange.sendResponseHeaders(405, -1)
@@ -99,6 +103,8 @@ class BrokerHttpApi(
         val state = telemetry.snapshot()
         return buildJsonObject {
             put("status", state.status.name.lowercase())
+            // Puede que todavía no haya llegado ninguna muestra. En ese caso enviamos null en el campo sample
+            // para distinguir la falta de datos de una altura o batería que realmente valga cero.
             val sample = state.sample
             put("sample", if (sample == null) JsonNull else buildJsonObject {
                 put("receivedAt", checkNotNull(state.receivedAt).toString())

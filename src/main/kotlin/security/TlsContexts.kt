@@ -13,6 +13,8 @@ import javax.net.ssl.TrustManagerFactory
 object TlsContexts {
     fun server(): SSLContext = withStore("TELLO_TLS_KEYSTORE") { store, password ->
         // El broker demuestra su identidad con el certificado y su clave privada.
+        // El servidor lee el archivo que contiene su certificado y su clave privada. Java usa esa clave
+        // para demostrar su identidad en la conexión. El cliente nunca recibe la clave privada.
         val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
         keys.init(store, password)
         SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
@@ -20,6 +22,8 @@ object TlsContexts {
 
     fun client(): SSLContext = withStore("TELLO_TLS_TRUSTSTORE") { store, _ ->
         // El cliente lleva una lista separada de certificados en los que puede confiar.
+        // El cliente lee otro archivo, con el certificado público que acepta.
+        // Si se conecta alguien con un certificado distinto, Java no da por buena esa identidad.
         val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
         trust.init(store)
         SSLContext.getInstance("TLS").apply { init(null, trust.trustManagers, null) }

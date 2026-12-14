@@ -27,6 +27,8 @@ fun main(args: Array<String>) {
 }
 
 private fun prepare() {
+    // Volver a preparar desde el lanzador recompila el programa, pero no cambia las cuentas existentes.
+    // Aquí comprobamos que los archivos que dejó la preparación anterior sigan presentes.
     if (demoFolder.exists()) {
         check(listOf("broker.p12", "confianza.p12", "cuentas.json").all { demoFolder.resolve(it).exists() }) {
             "La preparación existente está incompleta. Revisa la carpeta $demoFolder."
@@ -57,6 +59,8 @@ private fun prepare() {
         // Creamos las dos cuentas de la demostración. La carpeta final solo se mueve a su
         // sitio si se completaron tanto las cuentas como los certificados.
         createAccounts(arrayOf(temporary.resolve("cuentas.json").toString(), "alumno-a", "alumno-b"))
+        // Movemos la carpeta cuando todos los archivos ya están listos.
+        // Si un paso anterior falla, el bloque finally borra solo la carpeta temporal de ese intento.
         Files.move(temporary, demoFolder)
         println("Preparación completada. Ya puedes abrir el servidor y los clientes.")
     } finally {
@@ -71,6 +75,8 @@ private fun prepare() {
 private fun start(mainClass: String) {
     check(demoFolder.exists()) { "Ejecuta el paso preparar antes de abrir el servidor o cliente." }
     val password = storePassword("Contraseña de los certificados: ")
+    // Formamos la orden por partes para Java: ejecutable, ruta de las clases y nombre del programa.
+    // Guardar cada parte por separado evita romper las rutas que tienen espacios.
     val command = listOf(jdkTool("java"), "-cp", System.getProperty("java.class.path"), mainClass)
     // El lanzador proporciona las rutas para que el usuario no tenga que copiar variables.
     // El servidor necesita su archivo de identidad y la lista de cuentas. El cliente

@@ -39,6 +39,8 @@ class ClientHandler(
                     val writer = clientSocket.getOutputStream()
                         .bufferedWriter(Charsets.UTF_8)
 
+                    // El mismo cliente recibe respuestas cuando escribe y avisos aunque esté en silencio.
+                    // Protegemos cada mensaje completo para que dos tareas no escriban sus mitades mezcladas.
                     fun sendLine(message: String) {
                         // Los avisos y las respuestas comparten la salida. Escribimos una línea cada vez.
                         synchronized(writer) {
@@ -59,6 +61,8 @@ class ClientHandler(
                         sendLine("ERROR:AUTH_FAILED")
                         return@coroutineScope
                     }
+                    // A partir de aquí sabemos que la cuenta es válida. El plazo corto de identificación
+                    // se sustituye por el de inactividad del cliente. Luego se envía el saludo que se ve en la demo.
                     authenticated = true
                     clientSocket.soTimeout = 30_000
                     sendLine("AUTH_OK")
@@ -72,6 +76,8 @@ class ClientHandler(
                                 if (hasTurn) {
                                     // El código del turno viaja solo a la conexión que lo ha recibido.
                                     sendLine("EVENT:TURN_ACTIVE;TOKEN:${grant.token}")
+                                // Solo avisamos de la pérdida de turno si esta misma conexión lo tenía antes.
+                                // Un usuario que sigue esperando no recibe una revocación por el turno de otra persona.
                                 } else if (hadTurn) {
                                     sendLine("EVENT:TURN_REVOKED")
                                 }
@@ -96,6 +102,8 @@ class ClientHandler(
 
                     try {
                         while (true) {
+                            // Cada vuelta atiende una sola línea del cliente. Si la conexión se cerró y ya no hay línea,
+                            // readLine devuelve null y break sale del bucle.
                             val message = reader.readLine() ?: break
 
                             // when decide qué tarea corresponde al texto recibido. Cada caso construye
@@ -136,6 +144,8 @@ class ClientHandler(
                             }
                         }
                     } finally {
+                        // Al salir dejamos de enviar avisos y de escuchar cambios para este cliente.
+                        // El bloque finally corre tanto después de QUIT como después de un error al leer.
                         notifications.cancel()
                         telemetryNotifications.cancel()
                     }

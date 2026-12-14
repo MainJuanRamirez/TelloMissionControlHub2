@@ -82,6 +82,7 @@ class TurnManagerTest {
 
     @Test
     fun protegeElTurnoYRevocaElTokenEnCadaCambio() = runBlocking {
+        // Usamos un reloj que maneja esta prueba. Al adelantarlo podemos simular los 60 segundos sin hacer esperar a quien ejecuta las pruebas.
         var clock = 0L
         val manager = TurnManager(turnDurationMillis = 60_000, nowNanos = { clock })
         manager.requestTurn("Ana")
@@ -116,6 +117,7 @@ class TurnManagerTest {
     }
     @Test
     fun suspendeLaColaHastaQueVuelvenLasMuestras() = runBlocking {
+        // Una variable representa si están llegando muestras. Cambiarla permite ensayar la pérdida y la recuperación de señal con el mismo gestor.
         var signal = false
         val manager = TurnManager(hasTelemetry = { signal })
         val never = { error("Sin señal o con un código antiguo no se debe consultar el simulador") }

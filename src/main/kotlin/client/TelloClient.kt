@@ -17,6 +17,8 @@ import kotlin.concurrent.thread
 // La dirección 127.0.0.1 indica que el servidor está en el mismo ordenador.
 fun main() {
     try {
+        // Recogemos los datos antes de conectar para que la persona pueda escribir con calma.
+        // El servidor cuenta el plazo de acceso a partir de la conexión, no desde que abres el programa.
         val login = loginLine()
         val tls = TlsContexts.client()
         val host = "127.0.0.1"
@@ -31,6 +33,8 @@ fun main() {
                 parameters.endpointIdentificationAlgorithm = "HTTPS"
                 socket.sslParameters = parameters
                 socket.soTimeout = 5_000
+                // Aquí se realiza el saludo inicial de TLS. Java comprueba el certificado con los archivos del cliente.
+                // Si falla esa comprobación, saltamos al bloque catch y nunca llegamos a enviar el acceso.
                 socket.startHandshake()
 
                 println("Canal seguro establecido (${socket.session.protocol}).")
@@ -54,6 +58,8 @@ fun main() {
 
                 println("Conectado al broker. Escribe REQUEST_TURN para pedir el turno o QUIT para salir.")
                 // El hilo que lee los avisos deja aquí el código para el hilo que envía comandos.
+                // Tenemos dos hilos que comparten este único valor: uno lo actualiza al recibir el turno y otro lo lee al enviar órdenes.
+                // AtomicReference permite compartirlo sin preparar un cerrojo para todo el cliente. null significa «todavía no tengo un código».
                 val turnToken = AtomicReference<String?>(null)
 
                 // La consola puede seguir esperando entrada tras un cierre del servidor.
@@ -72,6 +78,8 @@ fun main() {
                                     val token = turnToken.get()
                                     if (token == null) command else "$command;TOKEN:$token"
                                 }
+                                // Al liberar el turno borramos nuestra copia local. El servidor comprueba de nuevo quién tiene permiso,
+                                // así que una copia antigua tampoco serviría si alguien intenta enviarla manualmente.
                                 "RELEASE_TURN" -> {
                                     turnToken.set(null)
                                     command
@@ -92,6 +100,8 @@ fun main() {
                 reader.useLines { messages ->
                     messages.forEach { message ->
                         if (message.startsWith("EVENT:TURN_ACTIVE;TOKEN:")) {
+                            // substringAfter devuelve el texto que viene después del separador.
+                            // En este aviso esa parte es el código de turno, que la persona no necesita copiar.
                             turnToken.set(message.substringAfter(";TOKEN:"))
                             // Mostramos el aviso al usuario, sin volcar el código en la consola.
                             println("EVENT:TURN_ACTIVE")

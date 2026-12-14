@@ -14,6 +14,8 @@ fun main(args: Array<String>) {
     // El primer dato que recibe el programa es la ruta donde crear el archivo.
     // Los demás datos son los nombres de las cuentas. Las contraseñas se piden después.
     val path = Path.of(args.first())
+    // drop(1) deja fuera la ruta de salida. El resultado contiene solo los nombres
+    // para los que preguntaremos contraseñas en la consola.
     val usernames = args.drop(1)
     require(usernames.all(AccountStore::validUsername) && usernames.distinct().size == usernames.size) {
         "Usa nombres distintos con letras ASCII, números, punto, guion o guion bajo."
@@ -39,6 +41,8 @@ fun main(args: Array<String>) {
     } else {
         emptyArray()
     }
+    // Escribimos la lista en un archivo nuevo. El escritor se cierra al salir de use,
+    // de modo que se guardan todos los caracteres antes de anunciar que el archivo está listo.
     val output = Files.newByteChannel(path, setOf(CREATE_NEW, WRITE), *attributes)
     Channels.newWriter(output, Charsets.UTF_8).use { it.write(JsonArray(entries).toString()) }
     println("Archivo creado con ${entries.size} cuentas.")
