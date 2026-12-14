@@ -39,6 +39,8 @@ class BrokerServer(
             val turnManager = TurnManager(hasTelemetry = {
                 simulator?.isAvailable(telemetryPublisher.status()) ?: true
             })
+            // El ? antes de let hace que solo creemos el servicio de órdenes si existe un simulador.
+            // Si no se creó, al manejador del cliente le llega null y esa ruta de órdenes queda deshabilitada.
             val queries = simulator?.let { SimulatorQueries(turnManager, it) }
 
             BrokerHttpApi(httpPort, turnManager, history, telemetryPublisher).use { api ->
@@ -66,6 +68,8 @@ class BrokerServer(
                 launch {
                     while (isActive) {
                         // Revisa el plazo y la señal aunque ningún cliente esté enviando órdenes.
+                        // delay espera un cuarto de segundo entre revisiones y deja que otras tareas del servidor avancen.
+                        // Esta revisión también corre cuando todos los clientes están en silencio.
                         delay(250)
                         turnManager.refresh { simulator?.landIfNeeded() }
                     }
@@ -100,6 +104,8 @@ class BrokerServer(
 
                 while (isActive) {
                     // Cada conexión tiene su propia tarea de atención.
+                    // accept espera al siguiente cliente. Si pasa el plazo de espera de este socket,
+                    // continue vuelve al inicio del bucle para que el servidor pueda revisar si debe seguir escuchando.
                     val clientSocket = try {
                         serverSocket.accept() as SSLSocket
                     } catch (_: SocketTimeoutException) {

@@ -141,6 +141,7 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
     titular.enviar("COMMAND:takeoff")
     titular.esperar("RESULT:ok")
     titular.esperar("EVENT:TELEMETRY;bat=100;h=50")
+    # Guardamos la última altura antes de la pausa. Después podremos distinguir una lectura vieja de la nueva lectura a cero.
     muestra_activa = consultar("telemetry")
     assert muestra_activa["status"] == "active" and muestra_activa["sample"]["heightCm"] == 50
     os.kill(pid, signal.SIGSTOP)
@@ -159,6 +160,7 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
         assert consultar("queue") == {"pilot": None, "waiting": [identificador_titular, identificador_otro]}
         assert consultar("history") == historial_anterior
     finally:
+        # Reanudamos el simulador incluso si alguna comprobación falla. Así el servidor puede cerrarlo normalmente al terminar la prueba.
         os.kill(pid, signal.SIGCONT)
 
     broker.esperar(activo, cantidad=2)

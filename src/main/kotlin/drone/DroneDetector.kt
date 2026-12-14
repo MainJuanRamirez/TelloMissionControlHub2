@@ -11,6 +11,7 @@ class DroneDetector {
 
         return try {
 
+            // La detección no depende de la batería o de la altura; basta con una respuesta válida al saludo.
             DroneConnection().use { drone ->
 
                 // Que exista un socket no demuestra que haya un dron. Esperamos su «ok».

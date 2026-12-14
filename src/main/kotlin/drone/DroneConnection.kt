@@ -22,6 +22,8 @@ class DroneConnection(
     init {
         // UDP no promete respuesta. Esta espera limita cuánto nos quedamos escuchando.
         socket.soTimeout = responseTimeoutMillis
+        // En UDP, connect fija el destino de este socket y descarta respuestas de otros extremos.
+        // No hay un saludo previo como en TLS: el primer dato que demuestra que el destino responde es el mensaje de vuelta.
         socket.connect(address, port)
     }
 
@@ -50,6 +52,8 @@ class DroneConnection(
         )
 
         try {
+            // Esta línea espera hasta que llegue algo o venza el plazo configurado.
+            // Si vence, el bloque catch añade qué consulta estaba esperando para que se pueda entender el error.
             socket.receive(responsePacket)
         } catch (e: SocketTimeoutException) {
             throw SocketTimeoutException(

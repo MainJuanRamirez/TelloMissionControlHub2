@@ -17,6 +17,8 @@ class SimulatorFlight(
 
     // Todas estas operaciones se ejecutan con el cerrojo del gestor de turnos puesto.
     fun isAvailable(status: TelemetryStatus): Boolean {
+        // Esta condición detecta una señal ausente mientras el simulador podría estar en el aire.
+        // La obligación de aterrizar se conserva en pendingLanding aunque el siguiente dato indique que la señal volvió.
         if (status != TelemetryStatus.ACTIVE && mayBeAirborne) {
             pendingLanding = true
         }
@@ -29,6 +31,8 @@ class SimulatorFlight(
     fun execute(userId: String, command: String): String {
         // Si se pierde la respuesta de despegue, el simulador podría haber recibido y ejecutado la orden.
         if (command == "takeoff") mayBeAirborne = true
+        // exchange devuelve texto si hubo respuesta y null cuando se perdió la comunicación.
+        // En ese caso ?: corta este método con un mensaje de error y no escribe un éxito en el historial.
         val response = exchange(command) ?: return "ERROR:SIMULATOR_QUERY"
         if (response == "error") return "ERROR:SIMULATOR_QUERY"
         if (command == "land") {
@@ -50,6 +54,8 @@ class SimulatorFlight(
         if (exchange("land") == "ok") {
             pendingLanding = false
             mayBeAirborne = false
+            // El historial marca esta acción con el nombre del vigilante.
+            // Eso la distingue de un aterrizaje que solicitó una persona desde su cliente.
             history.record("watchdog", "land")
             println("[WATCHDOG] Aterrizaje simulado confirmado")
         }

@@ -15,6 +15,7 @@ class TelemetryPublisherTest {
 
     @Test
     fun reparteLaMuestraYLaConservaParaNuevosSuscriptores() = runBlocking {
+        // Creamos el publicador dentro de la prueba para partir de un estado vacío. No hay un dron enviando datos.
         val publisher = TelemetryPublisher()
         val sample = TelemetrySample(batteryPercent = 85, heightCm = 0)
 

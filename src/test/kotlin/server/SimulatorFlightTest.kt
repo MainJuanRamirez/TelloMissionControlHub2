@@ -25,7 +25,9 @@ class SimulatorFlightTest {
 
         // Una orden de despegue sin respuesta también exige recuperar el estado con un aterrizaje.
         assertEquals("ERROR:SIMULATOR_QUERY", simulator.execute("piloto", "takeoff"))
+        // Marcamos pérdida de señal después de un despegue sin confirmación. El gestor debe conservar la pausa aunque vuelva la telemetría.
         assertFalse(simulator.isAvailable(TelemetryStatus.STALE))
+        // Cada llamada representa una revisión del vigilante. La tercera es la primera que obtiene confirmación.
         simulator.landIfNeeded()
         assertFalse(simulator.isAvailable(TelemetryStatus.ACTIVE))
         simulator.landIfNeeded()

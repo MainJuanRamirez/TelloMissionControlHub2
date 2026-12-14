@@ -4,6 +4,8 @@ El proyecto deja que dos personas compartan un dron por turnos. Para la demo, el
 
 > **¿No ves los comentarios en GitHub?** En la lista de ramas elige [`feature/arranque-simulado`](https://github.com/MainJuanRamirez/TelloMissionControlHub2/tree/feature/arranque-simulado). Si tienes el proyecto en IntelliJ, actualiza esa misma rama y abre los archivos enlazados en [Dónde leer el código](#dónde-leer-el-código).
 
+**Para empezar desde cero:** sigue el [manual de primer arranque en Windows](docs/primer-arranque-windows.md). Incluye descarga, instalación, las tres pestañas de IntelliJ y los mensajes que debes ver en cada paso.
+
 ## Probar la demo en Windows con IntelliJ
 
 ### Antes de empezar

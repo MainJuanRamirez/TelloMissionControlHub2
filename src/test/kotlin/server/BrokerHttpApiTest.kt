@@ -18,6 +18,7 @@ class BrokerHttpApiTest {
             api.start()
             HttpClient.newHttpClient().use { client ->
                 val base = "http://127.0.0.1:${api.port}/api/v1"
+                // Probamos el momento anterior a la primera lectura. Queremos ver waiting y sample vacío, incluso con el servidor en marcha.
                 val waiting = client.send(
                     HttpRequest.newBuilder(URI("$base/telemetry")).GET().build(),
                     BodyHandlers.ofString()
@@ -29,6 +30,7 @@ class BrokerHttpApiTest {
                     Json.parseToJsonElement(waiting.body())
                 )
 
+                // POST se usa aquí a propósito como método equivocado. El servidor debe contestar 405 sin procesar la petición.
                 val post = client.send(
                     HttpRequest.newBuilder(URI("$base/queue")).POST(HttpRequest.BodyPublishers.noBody()).build(),
                     BodyHandlers.discarding()

@@ -19,6 +19,8 @@ class TelemetryReceiver(
     suspend fun listen() = withContext(Dispatchers.IO) {
         val loopback = InetAddress.getByName("127.0.0.1")
 
+        // loopback significa «este mismo ordenador». Al escuchar solo en esa dirección,
+        // la demo recoge los mensajes que manda su simulador local.
         DatagramSocket(port, loopback).use { socket ->
             socket.soTimeout = 500
             val buffer = ByteArray(1024)
@@ -43,6 +45,8 @@ class TelemetryReceiver(
                     Charsets.UTF_8
                 )
 
+                // Si el mensaje está incompleto o los números no son válidos, continue pasa al siguiente.
+                // Un mensaje mal formado no se convierte en una lectura del dron.
                 val sample = parseSample(payload) ?: continue
                 publisher.publish(sample)
             }
@@ -67,6 +71,7 @@ class TelemetryReceiver(
         val battery = fields["bat"]?.toIntOrNull() ?: return null
         val height = fields["h"]?.toIntOrNull() ?: return null
 
+        // 0..100 incluye el cero y el cien. Un porcentaje fuera de ese tramo se considera inválido.
         if (battery !in 0..100) return null
 
         return TelemetrySample(batteryPercent = battery, heightCm = height)

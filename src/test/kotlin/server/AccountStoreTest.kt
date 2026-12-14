@@ -17,6 +17,7 @@ class AccountStoreTest {
     @Test
     fun verificaLaCuentaYRechazaPeticionesInvalidas() {
         val password = "contraseña de prueba con \"comillas\""
+        // Si las dos cuentas comparten contraseña, las sales deberían hacer que el resultado guardado siga siendo distinto.
         val first = AccountStore.createEntry("alumno-a", password)
         val second = AccountStore.createEntry("alumno-b", password)
         assertNotEquals(first["saltBase64"], second["saltBase64"])
@@ -29,6 +30,7 @@ class AccountStoreTest {
             val accounts = AccountStore.load(path)
             assertTrue(accounts.accepts(AccountStore.loginLine("alumno-a", password)))
             assertTrue(accounts.accepts(AccountStore.loginLine("alumno-b", password)))
+            // assertFalse requiere que el intento salga rechazado. Comprobamos también un texto roto y una petición fuera de lugar.
             assertFalse(accounts.accepts(AccountStore.loginLine("alumno-a", "otra")))
             assertFalse(accounts.accepts(AccountStore.loginLine("desconocido", password)))
             assertFalse(accounts.accepts("AUTH:{"))
