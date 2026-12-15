@@ -12,13 +12,13 @@ private val demoFolder = Path.of(System.getProperty("user.home"), ".tello-missio
 
 fun main(args: Array<String>) {
     try {
-        // Tello.cmd pasa una sola palabra: preparar, servidor o cliente.
-        // when elige aquí cuál de esas tres tareas tiene que empezar.
+        // Tello.cmd pasa una sola palabra. when elige aquí qué tarea tiene que empezar.
         when (args.singleOrNull()) {
             "preparar" -> prepare()
-            "servidor" -> start("server.MainKt")
+            "servidor" -> start("server.MainKt", "--simulated")
+            "servidor-auto" -> start("server.MainKt")
             "cliente" -> start("client.TelloClientKt")
-            else -> System.err.println("Elige preparar, servidor o cliente.")
+            else -> System.err.println("Elige preparar, servidor, servidor-auto o cliente.")
         }
     } catch (error: Exception) {
         System.err.println("No se pudo completar el paso: ${error.message}")
@@ -72,7 +72,7 @@ private fun prepare() {
     }
 }
 
-private fun start(mainClass: String) {
+private fun start(mainClass: String, vararg arguments: String) {
     check(demoFolder.exists()) { "Ejecuta el paso preparar antes de abrir el servidor o cliente." }
     val password = storePassword("Contraseña de los certificados: ")
     // Formamos la orden por partes para Java: ejecutable, ruta de las clases y nombre del programa.
@@ -82,7 +82,7 @@ private fun start(mainClass: String) {
     // El servidor necesita su archivo de identidad y la lista de cuentas. El cliente
     // solo necesita el archivo que le indica en qué servidor puede confiar.
     if (mainClass == "server.MainKt") {
-        runProgram(command + "--simulated", mapOf(
+        runProgram(command + arguments, mapOf(
             "TELLO_TLS_KEYSTORE" to demoFolder.resolve("broker.p12").toString(),
             "TELLO_TLS_KEYSTORE_PASSWORD" to password,
             "TELLO_ACCOUNTS_FILE" to demoFolder.resolve("cuentas.json").toString()

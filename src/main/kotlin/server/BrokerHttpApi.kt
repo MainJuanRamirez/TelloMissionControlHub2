@@ -110,8 +110,19 @@ class BrokerHttpApi(
                 put("receivedAt", checkNotNull(state.receivedAt).toString())
                 put("batteryPercent", sample.batteryPercent)
                 put("heightCm", sample.heightCm)
-                put("temperatureCelsius", JsonNull)
-                put("velocityMps", JsonNull)
+                put("temperatureCelsius", sample.temperatureCelsius?.let { temperature ->
+                    buildJsonObject {
+                        put("low", temperature.low)
+                        put("high", temperature.high)
+                    }
+                } ?: JsonNull)
+                put("velocityMps", sample.velocityMps?.let { velocity ->
+                    buildJsonObject {
+                        put("x", velocity.x)
+                        put("y", velocity.y)
+                        put("z", velocity.z)
+                    }
+                } ?: JsonNull)
             })
         }
     }

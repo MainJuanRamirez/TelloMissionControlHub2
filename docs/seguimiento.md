@@ -94,7 +94,7 @@ El broker usa `SSLServerSocket` y el cliente verifica el certificado y su direcc
 
 ## Hito de autenticación de cuentas
 
-El cliente envía la identificación una vez verificado el certificado TLS. El broker lee el archivo indicado en `TELLO_ACCOUNTS_FILE`, comprueba el resumen SHA-256 con la sal de esa cuenta y habilita turnos y avisos solo después de responder `AUTH_OK`. La herramienta `CreateAccountsKt` pide contraseñas en una terminal, escribe solo resúmenes y sales y evita sobrescribir un archivo existente. Las cuentas se cargan al arrancar. [Preparación de cuentas y arranque](../README.md#crear-las-cuentas-de-prueba).
+El cliente envía la identificación una vez verificado el certificado TLS. El broker lee el archivo indicado en `TELLO_ACCOUNTS_FILE`, comprueba el resumen SHA-256 con la sal de esa cuenta y habilita turnos y avisos solo después de responder `AUTH_OK`. La herramienta `CreateAccountsKt` pide contraseñas en una terminal, escribe solo resúmenes y sales y evita sobrescribir un archivo existente. Las cuentas se cargan al arrancar. [Preparación de cuentas y arranque](primer-arranque-windows.md).
 
 | Comprobación en Linux con JDK 21 | Resultado |
 | --- | --- |
@@ -127,11 +127,11 @@ En modo simulado, el broker comprueba si la última muestra tiene menos de cinco
 | `python3 scripts/prueba-simulacion.py` | La consulta falló con `ERROR:TELEMETRY_UNAVAILABLE` durante la pausa y no creó una entrada en el historial. Al reanudar, la cola conservó el orden y se pudo consultar la batería otra vez. También pasaron la caducidad normal y el cierre. |
 | Validación de los JSON capturados por el script | Dieciséis respuestas HTTP conformes con los esquemas de OpenAPI. |
 
-La demo prueba la suspensión de consultas sin señal. El Tello físico y su aterrizaje automático quedan pendientes de implementación y validación. En Windows, el arranque de la demo sigue descrito en el [README](../README.md#arrancar-en-windows-desde-intellij).
+La demo prueba la suspensión de consultas sin señal. El Tello físico y su aterrizaje automático quedan pendientes de implementación y validación. En Windows, el arranque de la demo sigue descrito en el [README](../README.md#probar-la-demo-en-windows-con-intellij).
 
 ## Aterrizaje de seguridad en el simulador
 
-La demo incluye `COMMAND:takeoff` y `COMMAND:land` para el titular del turno. Cuando caducan las muestras y el dron simulado podría estar en el aire, el broker suspende los turnos y recuerda que queda un aterrizaje pendiente. Aunque vuelva la señal, no concede un turno hasta que el simulador confirme con `ok` la orden de aterrizaje. El [código comentado](../src/main/kotlin/server/SimulatorFlight.kt) explica el bloqueo, el reintento y el registro en el historial.
+La demo incluye `COMMAND:takeoff` y `COMMAND:land` para el titular del turno. Cuando caducan las muestras y el dron simulado podría estar en el aire, el broker suspende los turnos y recuerda que queda un aterrizaje pendiente. Aunque vuelva la señal, no concede un turno hasta que el simulador confirme con `ok` la orden de aterrizaje. El [código comentado](../src/main/kotlin/server/FlightSession.kt) explica el bloqueo, el reintento y el registro en el historial.
 
 | Comprobación en Linux con JDK 21 | Resultado |
 | --- | --- |
@@ -140,3 +140,16 @@ La demo incluye `COMMAND:takeoff` y `COMMAND:land` para el titular del turno. Cu
 | Validación de los JSON capturados por el script | Dieciséis respuestas HTTP conformes con el contrato OpenAPI. |
 
 El aterrizaje automático del Tello físico y la ejecución de la demo desde Windows e IntelliJ siguen pendientes de verificación.
+
+## Cierre de la implementación y la entrega
+
+El modo automático detecta el Tello o abre el simulador. La ruta física ya conecta las órdenes autorizadas con UDP 8889 y recibe la telemetría por UDP 8890. El vigilante solicita aterrizar al perder la señal durante el vuelo. En esa ruta solo se recupera el turno después de que llegue la respuesta `ok` y una lectura posterior de altura cero. El arranque del simulador para la presentación sigue disponible con `Tello.cmd servidor`.
+
+| Comprobación | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon check installDist` | Doce pruebas ejecutadas, sin fallos ni omisiones. Se generó la distribución. |
+| `TelloModeTest` | Interpretó una muestra con temperatura y velocidad, y probó con UDP local el envío autorizado y el aterrizaje. Rechazó tanto una consulta sin permiso como una lectura de suelo anterior a la confirmación. |
+| `python3 scripts/prueba-simulacion.py` | Pasaron la autenticación, los turnos, la caducidad, el vuelo, el aterrizaje de seguridad y el cierre. |
+| Contrato OpenAPI y respuestas de la prueba integrada | Se validó el YAML y se comprobaron dieciséis respuestas HTTP reales de la demo. |
+
+La [memoria técnica](memoria-tecnica.md) reúne la arquitectura, los protocolos, el contrato HTTP, las decisiones y las pruebas. [Comprobación pendiente con el Tello del aula](guia-tecnica.md#comprobación-pendiente-con-el-tello-del-aula). La ejecución de la demo en Windows e IntelliJ también queda pendiente de prueba en ese equipo.

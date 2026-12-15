@@ -96,7 +96,7 @@ Sigue este orden. Los comentarios están dentro de los archivos y explican el pa
 2. [TelloClient.kt](src/main/kotlin/client/TelloClient.kt) envía lo que escribes y recibe los avisos del servidor. Guarda el token del turno sin mostrarlo en pantalla.
 3. [ClientHandler.kt](src/main/kotlin/server/ClientHandler.kt) comprueba el inicio de sesión y responde a cada cliente.
 4. [TurnManager.kt](src/main/kotlin/server/TurnManager.kt) lleva la lista de espera y cambia el permiso cada vez que cambia el turno.
-5. [TelloSimulator.kt](src/main/kotlin/simulator/TelloSimulator.kt) mantiene la altura de la demo. [SimulatorFlight.kt](src/main/kotlin/server/SimulatorFlight.kt) pide aterrizar si se pierde la señal con el simulador en el aire.
+5. [TelloSimulator.kt](src/main/kotlin/simulator/TelloSimulator.kt) mantiene la altura de la demo. [FlightSession.kt](src/main/kotlin/server/FlightSession.kt) pide aterrizar si se pierde la señal con el simulador en el aire.
 
 ## Si un paso falla
 
@@ -110,8 +110,14 @@ Sigue este orden. Los comentarios están dentro de los archivos y explican el pa
 | Ves `ERROR:TELEMETRY_UNAVAILABLE` | El simulador todavía no envía datos recientes. El servidor guarda la cola y vuelve a avisar con `EVENT:TURN_ACTIVE` cuando recupera un turno. |
 | El puerto está ocupado | Cierra la demo anterior en la pestaña donde la arrancaste y vuelve a abrir el servidor. |
 
+## Usar el Tello físico
+
+La demo anterior utiliza el simulador. El comando `.\Tello.cmd servidor-auto` intenta detectar el Tello en su Wi-Fi y arranca el simulador si no recibe respuesta. La ruta física ya está implementada y probada con un equipo emulado. Para comprobarla con el aparato del aula, sigue la [prueba supervisada con el Tello](docs/guia-tecnica.md#comprobación-pendiente-con-el-tello-del-aula).
+
 ## Pruebas y documentación del proyecto
 
 - En Windows, ejecuta `.\gradlew.bat check` para las pruebas automáticas de Kotlin.
 - [Guía técnica](docs/guia-tecnica.md), [seguimiento y resultados](docs/seguimiento.md), [contrato OpenAPI](docs/openapi.yaml) y [diseño de seguridad](docs/diseno-seguridad-tcp.md).
 - [Arranque manual y pruebas de Linux](docs/guia-tecnica.md#arranque-manual-y-pruebas-de-integración). Linux se usa para la validación del entorno Cloud, incluida la prueba que pausa el simulador. Para usar la demo en Windows basta con los pasos de arriba.
+
+- [Memoria técnica](docs/memoria-tecnica.md). Resume la arquitectura, los protocolos, las decisiones y las pruebas de la entrega.
