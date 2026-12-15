@@ -15,6 +15,11 @@ import kotlin.concurrent.thread
 // Aquí empieza el cliente de consola. Pide los datos de acceso, abre una conexión
 // con el servidor, espera el permiso para entrar y luego permite escribir órdenes.
 // La dirección 127.0.0.1 indica que el servidor está en el mismo ordenador.
+/**
+ * Recorrido en pantalla: usuario y contraseña → WELCOME → avisos → órdenes.
+ * Si escribes REQUEST_TURN, el servidor puede responder TURN_GRANTED o WAITING:n.
+ * El permiso llega en otro mensaje. Espera EVENT:TURN_ACTIVE antes de dar una orden.
+ */
 fun main() {
     try {
         // Recogemos los datos antes de conectar para que la persona pueda escribir con calma.

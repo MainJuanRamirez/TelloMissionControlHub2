@@ -5,6 +5,11 @@ import java.nio.file.Path
 import kotlin.concurrent.thread
 import java.util.concurrent.TimeUnit
 
+/**
+ * Abre Java como otro programa y devuelve una referencia a ese proceso. El servidor
+ * usa la referencia para leer su salida y luego confirmar que terminó al cerrar.
+ * El simulador tiene su propia consola de mensajes aunque se muestre en la del servidor.
+ */
 class ProcessManager {
 
     fun startSimulator(): Process {

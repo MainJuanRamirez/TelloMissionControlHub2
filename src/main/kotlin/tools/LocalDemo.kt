@@ -10,6 +10,11 @@ import security.main as createAccounts
 private val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
 private val demoFolder = Path.of(System.getProperty("user.home"), ".tello-mission-control")
 
+/**
+ * preparar crea las cuentas y los certificados. servidor usa siempre el simulador.
+ * servidor-auto busca un Tello antes de decidir el modo. cliente abre el programa
+ * que pide las credenciales. Los archivos de la demo quedan fuera del repositorio.
+ */
 fun main(args: Array<String>) {
     try {
         // Tello.cmd pasa una sola palabra. when elige aquí qué tarea tiene que empezar.

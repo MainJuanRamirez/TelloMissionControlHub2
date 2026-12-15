@@ -7,6 +7,11 @@ import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
+/**
+ * El estado de vuelo se representa con una altura. takeoff la pone a 50 cm y land a cero.
+ * Por una parte escucha peticiones. Por otra, envía batería y altura periódicamente
+ * sin esperar a que un cliente solicite esos datos.
+ */
 fun main() {
     // El simulador vive en este mismo ordenador, por eso escucha en 127.0.0.1.
     // Usa el puerto 8889 para oír peticiones y envía batería y altura al puerto 8890.

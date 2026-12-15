@@ -9,6 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
+/**
+ * Recibe un mensaje UDP de la dirección esperada. Un texto como bat:100;h:0;
+ * se convierte en dos números. Los campos opcionales, como la temperatura, se
+ * publican cuando vienen completos. El resultado pasa a TelemetryPublisher.
+ */
 class TelemetryReceiver(
     private val publisher: TelemetryPublisher,
     private val port: Int = 8890,

@@ -10,6 +10,11 @@ import javax.net.ssl.TrustManagerFactory
 
 // object reúne estas funciones en un único lugar. TLS protege lo que se envía por la red.
 // En este archivo se cargan los archivos que Java necesita antes de abrir la conexión.
+/**
+ * Cada lado carga un archivo distinto. El servidor carga su clave y certificado.
+ * El cliente carga los certificados que reconoce. Java usa ambos archivos para comprobar
+ * la identidad del servidor antes de que el cliente envíe su contraseña.
+ */
 object TlsContexts {
     fun server(): SSLContext = withStore("TELLO_TLS_KEYSTORE") { store, password ->
         // El broker demuestra su identidad con el certificado y su clave privada.

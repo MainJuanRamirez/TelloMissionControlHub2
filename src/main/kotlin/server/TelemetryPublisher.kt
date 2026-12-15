@@ -32,6 +32,11 @@ data class TelemetrySnapshot(
     val receivedAtNanos: Long? = null
 )
 
+/**
+ * Entrada: una muestra válida. Salida: el aviso que reciben los clientes y la copia
+ * que puede leer la consulta HTTP. Si la muestra envejece, conservamos los datos
+ * pero su estado cambia a caducado para que no se confundan con una lectura reciente.
+ */
 class TelemetryPublisher {
 
     private data class ReceivedSample(

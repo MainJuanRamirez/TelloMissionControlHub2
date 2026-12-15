@@ -11,6 +11,7 @@ repositories {
     mavenCentral()
 }
 
+// Las corrutinas permiten atender varias tareas. La biblioteca JSON prepara mensajes y respuestas.
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
@@ -18,6 +19,7 @@ dependencies {
 }
 
 kotlin {
+    // Con esto se usa Java 21 para compilar, aunque el equipo tenga instaladas otras versiones.
     jvmToolchain(21)
 }
 
@@ -29,6 +31,7 @@ application {
     mainClass.set("server.MainKt")
 }
 
+// Este comando abre solo el cliente y le conecta la entrada del teclado de esta terminal.
 tasks.register<JavaExec>("runClient") {
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("client.TelloClientKt")

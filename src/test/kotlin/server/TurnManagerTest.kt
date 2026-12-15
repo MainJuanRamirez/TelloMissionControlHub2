@@ -18,6 +18,7 @@ import kotlin.test.assertTrue
 
 // Cada función marcada con @Test prepara una cola nueva. Las comprobaciones comparan
 // lo que el gestor hizo con lo que esperábamos que ocurriera en ese escenario.
+/** Prueba con plazos controlados para reproducir turnos, permisos caducados y cambios de cola. */
 class TurnManagerTest {
 
     @Test

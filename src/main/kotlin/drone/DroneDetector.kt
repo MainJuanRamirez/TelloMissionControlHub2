@@ -3,6 +3,11 @@ package drone
 
 import java.io.IOException
 
+/**
+ * Sirve para elegir el modo al arrancar. Envía command a la dirección fija del Tello.
+ * Una respuesta ok confirma que hay un destino que acepta órdenes. Un error de red
+ * devuelve false y el programa principal puede abrir el simulador.
+ */
 class DroneDetector {
 
     // Boolean es el tipo de una respuesta de sí o no: true significa que respondió

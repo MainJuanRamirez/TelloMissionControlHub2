@@ -291,6 +291,7 @@ def main():
         probar_recorrido(lanzador, cliente, entorno, certificado, passwords)
 
 
+# El orden es el mismo que en la demo: abrir, entrar, pedir turno, volar y cerrar.
 def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
     # Estas consolas hacen lo mismo que las tres pestañas del README: abren un servidor
     # y dos clientes. El script les escribe comandos y compara las respuestas.

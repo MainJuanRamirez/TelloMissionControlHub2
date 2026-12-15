@@ -16,6 +16,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
+/** Usa UDP local para comprobar las órdenes y simula lecturas del equipo. No necesita hardware. */
 class TelloModeTest {
     @Test
     fun traduceLosDatosDelTelloYDescartaUnaLecturaInvalida() {
