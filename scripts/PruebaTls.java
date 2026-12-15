@@ -70,6 +70,7 @@ class PruebaTls {
         }
     }
 
+    // El programa recibe la carpeta de certificados y prueba un cliente permitido y dos rechazos.
     public static void main(String[] args) throws Exception {
         var ruta = Path.of(args[0]);
         var identidades = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());

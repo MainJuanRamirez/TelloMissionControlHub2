@@ -25,5 +25,6 @@ if defined JAVA_HOME (
 ) else (
     set "TELLO_JAVA=java"
 )
+rem El programa Java recibe al final la opcion escrita en la terminal, por ejemplo cliente.
 "%TELLO_JAVA%" -cp "build\install\TelloMissionControlHub\lib\*" tools.LocalDemoKt %~1
 exit /b %errorlevel%

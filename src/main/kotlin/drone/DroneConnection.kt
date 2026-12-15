@@ -10,6 +10,11 @@ import java.io.Closeable
 // Un socket es el extremo de la comunicación que abrimos para enviar mensajes.
 // UDP los envía uno a uno. Aquí enviamos la consulta y esperamos otro mensaje de vuelta.
 // El destino usa la dirección del Tello por defecto. El simulador pasa otra dirección.
+/**
+ * Una instancia envía mensajes a una dirección y puerto concretos.
+ * Por ejemplo, battery? sale como texto y la respuesta puede ser 100.
+ * Si no llega respuesta se produce un error de espera. Eso deja el resultado incierto.
+ */
 class DroneConnection(
     private val host: String = "192.168.10.1",
     private val port: Int = 8889,

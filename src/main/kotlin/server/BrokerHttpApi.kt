@@ -13,6 +13,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
+/**
+ * Este servidor pequeño responde a tres consultas locales: cola, historial y telemetría.
+ * Lee una copia de los datos del broker y la devuelve en formato JSON. Por ejemplo,
+ * la consulta de cola muestra quién pilota y quién espera en el mismo momento.
+ */
 class BrokerHttpApi(
     port: Int,
     private val turnManager: TurnManager,

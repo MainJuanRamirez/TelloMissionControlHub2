@@ -13,6 +13,11 @@ data class TurnSnapshot(val pilot: String?, val waiting: List<String>)
 // El titular y su permiso se publican juntos. Cada concesión tiene un permiso nuevo.
 class TurnGrant(val userId: String, val token: UUID, val startedAtNanos: Long)
 
+/**
+ * A pide turno y obtiene un permiso. Si B pide turno después, queda en la cola.
+ * Al liberar A o agotar los 60 segundos, B recibe un permiso distinto.
+ * El cerrojo hace que cada comprobación y el cambio correspondiente sucedan juntos.
+ */
 class TurnManager(
     turnDurationMillis: Long = 60_000,
     private val nowNanos: () -> Long = System::nanoTime,

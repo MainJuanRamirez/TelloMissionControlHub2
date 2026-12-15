@@ -3,6 +3,11 @@ package server
 
 import java.io.IOException
 
+/**
+ * Recuerda si un despegue pudo ejecutarse y si queda un aterrizaje por confirmar.
+ * Si el dron deja de enviar datos durante el vuelo, el vigilante pide aterrizar.
+ * Con el Tello, la cola solo se reabre después de un ok y de una lectura posterior a cero.
+ */
 class FlightSession(
     private val history: CommandHistory,
     private val physical: Boolean = false,

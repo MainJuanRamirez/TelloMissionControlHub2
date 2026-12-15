@@ -13,6 +13,7 @@ import security.AccountStore
 
 // Preparamos dos cuentas con la misma contraseña y comprobamos que el archivo guarda
 // sales y resúmenes diferentes. Luego probamos tanto accesos correctos como errores.
+/** Comprueba que una cuenta válida entra y que una contraseña errónea o una petición rota se rechazan. */
 class AccountStoreTest {
     @Test
     fun verificaLaCuentaYRechazaPeticionesInvalidas() {

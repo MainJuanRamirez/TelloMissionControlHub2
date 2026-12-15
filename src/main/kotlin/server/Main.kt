@@ -8,6 +8,11 @@ import simulator.ProcessManager
 
 // main es el primer trozo de código que ejecuta Java al abrir el servidor.
 // args es la lista de opciones de arranque. La demo pasa --simulated por esa lista.
+/**
+ * La opción --simulated usa siempre el simulador. Sin esa opción, se prueba el Tello.
+ * Si el Tello responde, se abre el servidor para él. Si no responde, se abre un
+ * programa simulador separado y preparamos su cierre junto al del servidor.
+ */
 fun main(args: Array<String>) {
     println("Tello Mission Control Hub")
     println("Iniciando servidor...")

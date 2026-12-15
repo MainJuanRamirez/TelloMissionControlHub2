@@ -13,6 +13,11 @@ data class ExecutedCommand(
     val executedAt: Instant
 )
 
+/**
+ * Recibe una entrada solo cuando se confirmó una orden. El vigilante también registra
+ * el aterrizaje que pidió. De la entrada se pueden leer el comando, el autor y la hora.
+ * El historial es temporal. Se vuelve a empezar al reiniciar el servidor.
+ */
 class CommandHistory {
     private val entries = mutableListOf<ExecutedCommand>()
 

@@ -6,6 +6,10 @@ import java.net.SocketTimeoutException
 
 // args contiene las palabras que se escriben después del nombre del programa.
 // Esta prueba solo hace dos consultas y luego termina. Es útil para comprobar UDP por separado.
+/**
+ * Prueba de diagnóstico independiente de la demo. Pide permiso para usar el protocolo
+ * del dron y consulta la batería. Termina después de mostrar la respuesta o el error.
+ */
 fun main(args: Array<String>) {
 
     // El destino es el simulador local salvo que se elija explícitamente el dispositivo.

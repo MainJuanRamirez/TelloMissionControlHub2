@@ -3,6 +3,11 @@ package server
 
 import java.util.UUID
 
+/**
+ * Recibe el identificador de la conexión y una orden como battery?;TOKEN:...
+ * Separa la orden del permiso y deja que TurnManager compruebe ambos antes del envío.
+ * Un rechazo termina aquí y no abre una comunicación con el dron.
+ */
 class FlightCommands(
     private val turnManager: TurnManager,
     private val flight: FlightSession

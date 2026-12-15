@@ -15,6 +15,11 @@ import kotlinx.coroutines.runBlocking
 import security.AccountStore
 import security.TlsContexts
 
+/**
+ * Coordina el trabajo. Abre la entrada para clientes, conecta las órdenes con el dron
+ * e inicia las tareas de telemetría y vigilancia. Cada conexión tiene su propio manejador.
+ * La cola, el historial y la última muestra se comparten entre todas esas tareas.
+ */
 class BrokerServer(
     private val port: Int = 5000,
     private val httpPort: Int = 8090,

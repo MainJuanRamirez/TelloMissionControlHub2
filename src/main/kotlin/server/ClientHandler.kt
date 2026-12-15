@@ -14,6 +14,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import security.AccountStore
 
+/**
+ * Una instancia dura lo que dura una conexión. Primero verifica la cuenta y luego lee
+ * líneas de órdenes y escucha cambios del servidor, como un permiso o una nueva lectura.
+ * Al salir, quita esa conexión de la cola y devuelve el turno si lo tenía.
+ */
 class ClientHandler(
     private val socket: SSLSocket,
     private val turnManager: TurnManager,

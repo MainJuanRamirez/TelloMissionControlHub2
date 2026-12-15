@@ -14,6 +14,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+/**
+ * Al arrancar carga las cuentas en memoria. Al entrar un cliente recibe un texto AUTH
+ * con usuario y contraseña, vuelve a calcular el resumen y responde con sí o no.
+ * Las cuentas no conceden turnos. Solo indican quién puede entrar al servidor.
+ */
 class AccountStore private constructor(private val accounts: Map<String, Account>) {
     // Cada cuenta guarda dos grupos de bytes: la sal, que es un valor aleatorio,
     // y el resumen que resulta de combinarla con la contraseña. El archivo no guarda la contraseña.

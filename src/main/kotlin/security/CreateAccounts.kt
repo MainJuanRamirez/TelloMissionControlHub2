@@ -9,6 +9,11 @@ import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.PosixFilePermissions
 import kotlinx.serialization.json.JsonArray
 
+/**
+ * Herramienta de preparación. Recibe una ruta y los nombres de las cuentas.
+ * Pide una contraseña por cuenta y guarda un archivo nuevo con la sal y el resumen.
+ * Ese archivo se usa al arrancar el servidor, fuera de la carpeta del proyecto.
+ */
 fun main(args: Array<String>) {
     require(args.size >= 2) { "Indica la ruta de salida y al menos un nombre de usuario." }
     // El primer dato que recibe el programa es la ruta donde crear el archivo.

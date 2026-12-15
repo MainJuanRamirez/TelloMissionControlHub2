@@ -9,6 +9,7 @@ import kotlin.test.assertTrue
 
 // La prueba sustituye el envío por una función que falla dos veces y luego confirma.
 // Así comprueba los reintentos sin arrancar un simulador ni esperar una pérdida real de red.
+/** Finge respuestas perdidas para comprobar que la cola queda pausada hasta confirmar el aterrizaje. */
 class FlightSessionTest {
     @Test
     fun reintentaAterrizajeAunqueLaTelemetriaHayaVuelto() {
