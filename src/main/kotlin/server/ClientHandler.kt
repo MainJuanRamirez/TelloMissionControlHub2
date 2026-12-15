@@ -19,7 +19,7 @@ class ClientHandler(
     private val turnManager: TurnManager,
     private val telemetryPublisher: TelemetryPublisher,
     private val accounts: AccountStore,
-    private val queries: SimulatorQueries? = null
+    private val commands: FlightCommands
 ) {
     // El servidor asigna un identificador distinto a cada conexión. Si alguien sale y
     // vuelve a entrar con la misma cuenta, la conexión nueva tiene otro identificador.
@@ -130,8 +130,7 @@ class ClientHandler(
 
                                 "QUIT" -> "BYE"
                                 else -> if (message.startsWith("COMMAND:")) {
-                                    queries?.execute(userId, message.removePrefix("COMMAND:"))
-                                        ?: "ERROR:UNKNOWN_COMMAND"
+                                    commands.execute(userId, message.removePrefix("COMMAND:"))
                                 } else {
                                     "ERROR:UNKNOWN_COMMAND"
                                 }

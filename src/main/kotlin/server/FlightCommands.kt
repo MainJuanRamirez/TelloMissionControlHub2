@@ -1,11 +1,11 @@
-// Comprueba el permiso del titular antes de enviar un comando al simulador.
+// Comprueba el permiso del titular antes de enviar un comando al dron o al simulador.
 package server
 
 import java.util.UUID
 
-class SimulatorQueries(
+class FlightCommands(
     private val turnManager: TurnManager,
-    private val simulator: SimulatorFlight
+    private val flight: FlightSession
 ) {
     // El cliente manda una línea como COMMAND:battery?;TOKEN:... . El manejador quita
     // COMMAND: y aquí separamos la consulta del código. UUID es el formato del código.
@@ -16,7 +16,7 @@ class SimulatorQueries(
         val presented = payload.substringAfter(";TOKEN:", "")
         val token = runCatching { UUID.fromString(presented) }.getOrNull()
             ?.takeIf { it.toString().equals(presented, ignoreCase = true) }
-        // Solo estas cuatro órdenes existen en la demo. Las demás se rechazan antes
+        // Solo estas cuatro órdenes están habilitadas. Las demás se rechazan antes
         // de abrir la comunicación con el simulador.
         if (command !in setOf("battery?", "height?", "takeoff", "land")) return "ERROR:UNKNOWN_COMMAND"
 
@@ -24,7 +24,7 @@ class SimulatorQueries(
         // Pasamos la operación en un bloque entre llaves. El gestor decidirá si lo ejecuta;
         // llegar a esta línea no implica que la orden se haya enviado todavía.
         return turnManager.executeIfAuthorized(userId, token) {
-            simulator.execute(userId, command)
+            flight.execute(userId, command)
         }
     }
 }

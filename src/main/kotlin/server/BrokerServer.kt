@@ -1,6 +1,7 @@
 // Reúne los servicios del broker: recibe conexiones, reparte turnos y escucha las muestras del simulador.
 package server
 
+import drone.DroneConnection
 import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import javax.net.ssl.SSLContext
@@ -32,16 +33,22 @@ class BrokerServer(
 
             val telemetryPublisher = TelemetryPublisher()
             val history = CommandHistory()
-            // Solo en la demo creamos el objeto capaz de enviar comandos al simulador.
-            // En el modo físico, esta ruta del programa no envía esos comandos.
-            val simulator = if (simulated) SimulatorFlight(history) else null
-            // En la demo hacen falta muestras recientes y, tras un fallo, un aterrizaje confirmado.
+            val droneHost = if (simulated) "127.0.0.1" else "192.168.10.1"
+            val flight = FlightSession(history, physical = !simulated) { command ->
+                // El Tello físico necesita más tiempo para responder mientras despega o aterriza.
+                val timeout = when {
+                    simulated -> 300
+                    command == "takeoff" || command == "land" -> 8_000
+                    else -> 2_000
+                }
+                DroneConnection(host = droneHost, responseTimeoutMillis = timeout).use {
+                    it.sendCommand(command)
+                }
+            }
             val turnManager = TurnManager(hasTelemetry = {
-                simulator?.isAvailable(telemetryPublisher.status()) ?: true
+                flight.isAvailable(telemetryPublisher.snapshot())
             })
-            // El ? antes de let hace que solo creemos el servicio de órdenes si existe un simulador.
-            // Si no se creó, al manejador del cliente le llega null y esa ruta de órdenes queda deshabilitada.
-            val queries = simulator?.let { SimulatorQueries(turnManager, it) }
+            val commands = FlightCommands(turnManager, flight)
 
             BrokerHttpApi(httpPort, turnManager, history, telemetryPublisher).use { api ->
                 api.start()
@@ -51,7 +58,11 @@ class BrokerServer(
 
                 // Una tarea escucha UDP sin interrumpir la llegada de nuevos clientes.
                 launch {
-                    TelemetryReceiver(telemetryPublisher).listen()
+                    TelemetryReceiver(
+                        telemetryPublisher,
+                        senderHost = droneHost,
+                        listenHost = if (simulated) "127.0.0.1" else "0.0.0.0"
+                    ).listen()
                 }
 
                 // launch inicia una tarea que puede avanzar por separado. collect recibe cada
@@ -71,7 +82,7 @@ class BrokerServer(
                         // delay espera un cuarto de segundo entre revisiones y deja que otras tareas del servidor avancen.
                         // Esta revisión también corre cuando todos los clientes están en silencio.
                         delay(250)
-                        turnManager.refresh { simulator?.landIfNeeded() }
+                        turnManager.refresh { flight.landIfNeeded() }
                     }
                 }
 
@@ -113,14 +124,10 @@ class BrokerServer(
                     }
 
                     launch {
-                        ClientHandler(clientSocket, turnManager, telemetryPublisher, accounts, queries).handle()
+                        ClientHandler(clientSocket, turnManager, telemetryPublisher, accounts, commands).handle()
                     }
                 }
             }
         }
     }
-}
-
-fun main(args: Array<String>) {
-    BrokerServer().start()
 }

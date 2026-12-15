@@ -11,8 +11,13 @@ import kotlinx.coroutines.flow.asSharedFlow
 // la batería en porcentaje y la altura en centímetros.
 data class TelemetrySample(
     val batteryPercent: Int,
-    val heightCm: Int
+    val heightCm: Int,
+    val temperatureCelsius: Temperature? = null,
+    val velocityMps: Velocity? = null
 )
+
+data class Temperature(val low: Int, val high: Int)
+data class Velocity(val x: Double, val y: Double, val z: Double)
 
 enum class TelemetryStatus {
     WAITING,
@@ -23,7 +28,8 @@ enum class TelemetryStatus {
 data class TelemetrySnapshot(
     val status: TelemetryStatus,
     val sample: TelemetrySample?,
-    val receivedAt: Instant?
+    val receivedAt: Instant?,
+    val receivedAtNanos: Long? = null
 )
 
 class TelemetryPublisher {
@@ -70,6 +76,6 @@ class TelemetryPublisher {
         } else {
             TelemetryStatus.ACTIVE
         }
-        return TelemetrySnapshot(status, received.sample, received.receivedAt)
+        return TelemetrySnapshot(status, received.sample, received.receivedAt, received.receivedAtNanos)
     }
 }

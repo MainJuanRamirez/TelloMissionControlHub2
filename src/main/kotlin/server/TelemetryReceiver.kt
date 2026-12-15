@@ -8,24 +8,23 @@ import java.net.SocketTimeoutException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.collect
 
 class TelemetryReceiver(
     private val publisher: TelemetryPublisher,
-    private val port: Int = 8890
+    private val port: Int = 8890,
+    private val senderHost: String = "127.0.0.1",
+    private val listenHost: String = "127.0.0.1"
 ) {
     // Este método espera mensajes de un puerto local. suspend indica que forma parte
     // de una tarea que se puede coordinar con las demás sin bloquear el resto del servidor.
     suspend fun listen() = withContext(Dispatchers.IO) {
-        val loopback = InetAddress.getByName("127.0.0.1")
-
-        // loopback significa «este mismo ordenador». Al escuchar solo en esa dirección,
-        // la demo recoge los mensajes que manda su simulador local.
-        DatagramSocket(port, loopback).use { socket ->
+        val sender = InetAddress.getByName(senderHost)
+        // En modo físico escuchamos en las interfaces del equipo, pero solo leemos mensajes del Tello.
+        DatagramSocket(port, InetAddress.getByName(listenHost)).use { socket ->
             socket.soTimeout = 500
             val buffer = ByteArray(1024)
 
-            println("Telemetría UDP escuchando en 127.0.0.1:$port")
+            println("Telemetría UDP escuchando en $listenHost:$port, origen $senderHost")
 
 
             while (isActive) {
@@ -37,6 +36,8 @@ class TelemetryReceiver(
                 } catch (_: SocketTimeoutException) {
                     continue
                 }
+
+                if (packet.address != sender) continue
 
                 val payload = String(
                     packet.data,
@@ -55,7 +56,7 @@ class TelemetryReceiver(
 
     // El simulador envía algo como bat:100;h:0;. Primero separamos por punto y coma,
     // y después partimos cada campo alrededor de los dos puntos.
-    private fun parseSample(payload: String): TelemetrySample? {
+    internal fun parseSample(payload: String): TelemetrySample? {
         val fields = payload.split(';')
             .mapNotNull { field ->
                 val parts = field.split(':', limit = 2)
@@ -74,6 +75,19 @@ class TelemetryReceiver(
         // 0..100 incluye el cero y el cien. Un porcentaje fuera de ese tramo se considera inválido.
         if (battery !in 0..100) return null
 
-        return TelemetrySample(batteryPercent = battery, heightCm = height)
+        // Los campos adicionales pueden faltar en el simulador, que solo publica batería y altura.
+        val low = fields["templ"]?.toIntOrNull()
+        val high = fields["temph"]?.toIntOrNull()
+        val temperature = if (low != null && high != null && low <= high) Temperature(low, high) else null
+        // El Tello proporciona la velocidad por eje en cm/s y la consulta HTTP la muestra en m/s.
+        val vx = fields["vgx"]?.toIntOrNull()
+        val vy = fields["vgy"]?.toIntOrNull()
+        val vz = fields["vgz"]?.toIntOrNull()
+        val velocity = if (vx != null && vy != null && vz != null) {
+            Velocity(vx / 100.0, vy / 100.0, vz / 100.0)
+        } else {
+            null
+        }
+        return TelemetrySample(battery, height, temperature, velocity)
     }
 }
