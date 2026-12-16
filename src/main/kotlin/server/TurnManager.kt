@@ -25,6 +25,8 @@ class TurnManager(
 
     private val _activeTurn = MutableStateFlow<TurnGrant?>(null)
     val activeTurn = _activeTurn.asStateFlow()
+    private val _queue = MutableStateFlow<List<String>>(emptyList())
+    val queue = _queue.asStateFlow()
 
     private val activeUser: String?
         get() = _activeTurn.value?.userId
@@ -111,12 +113,10 @@ class TurnManager(
                 waitingQueue.addFirst(grant.userId)
                 grantTurnLocked(null)
             }
-            return
-        }
-
-        if (grant == null || nowNanos() - grant.startedAtNanos >= turnDurationNanos) {
+        } else if (grant == null || nowNanos() - grant.startedAtNanos >= turnDurationNanos) {
             grantTurnLocked(waitingQueue.removeFirstOrNull())
         }
+        _queue.value = waitingQueue.toList()
     }
 
     // Creo un código nuevo en cada turno, incluso si se lo asigno otra vez a la misma persona.

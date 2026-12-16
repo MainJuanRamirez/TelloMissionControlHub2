@@ -77,6 +77,21 @@ class ClientHandler(
                         }
                     }
 
+                    val queueNotifications = launch {
+                        try {
+                            var previousPosition = 0
+                            turnManager.queue.collect { waiting ->
+                                val position = waiting.indexOf(userId) + 1
+                                if (position > 0 && position != previousPosition) {
+                                    sendLine("EVENT:QUEUE_POSITION:$position")
+                                }
+                                previousPosition = position
+                            }
+                        } catch (_: IOException) {
+                            clientSocket.close()
+                        }
+                    }
+
                     val telemetryNotifications = launch {
                         try {
                             telemetryPublisher.samples.collect { sample ->
@@ -129,6 +144,7 @@ class ClientHandler(
                         }
                     } finally {
                         notifications.cancel()
+                        queueNotifications.cancel()
                         telemetryNotifications.cancel()
                     }
                 }
