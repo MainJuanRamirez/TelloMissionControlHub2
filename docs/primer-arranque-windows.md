@@ -8,7 +8,7 @@ Sigue los pasos en orden. Cada recuadro indica qué escribir. Escribe el comando
 
 1. Si aún no tienes IntelliJ IDEA, instálalo desde la [página de IntelliJ IDEA](https://www.jetbrains.com/idea/download/).
 2. Si aún no tienes Java 21, descarga el **JDK 21** para Windows desde [Eclipse Adoptium](https://adoptium.net/temurin/releases/?version=21). Elige **JDK** y el instalador para Windows. Si el instalador ofrece **Add to PATH** y **Set JAVA_HOME**, actívalas. Cierra y vuelve a abrir IntelliJ si estaba abierto al instalar Java.
-3. Si no tienes el proyecto, abre la [rama en GitHub](https://github.com/MainJuanRamirez/TelloMissionControlHub2/tree/develop). Comprueba que el selector de ramas dice `develop`. Pulsa **Code → Download ZIP** y extrae el ZIP en una carpeta que recuerdes, por ejemplo, **Documentos**. Si ya tienes el proyecto en IntelliJ, cambia a esa rama y actualiza tu copia.
+3. Si no tienes el proyecto, abre la [rama en GitHub](https://github.com/MainJuanRamirez/TelloMissionControlHub2/tree/main). Comprueba que el selector de ramas dice `main`. Pulsa **Code → Download ZIP** y extrae el ZIP en una carpeta que recuerdes, por ejemplo, **Documentos**. Si ya tienes el proyecto en IntelliJ, cambia a esa rama y actualiza tu copia.
 4. En IntelliJ pulsa **File → Open**. Selecciona la carpeta extraída que contiene `Tello.cmd` y `README.md`. Si aparece una pregunta de confianza, revisa que sea el proyecto que acabas de descargar y acepta abrirlo.
 5. Pulsa **View → Tool Windows → Terminal**. Este panel suele aparecer en la parte inferior de IntelliJ. Si muestra Git Bash, escribe `powershell` y pulsa **Enter** para usar PowerShell.
 
@@ -99,6 +99,11 @@ Haz clic en la pestaña que indica cada fila antes de escribir. Puedes ver líne
 El turno dura 60 segundos. Puedes esperar en la cola o mirar los datos sin escribir. Si se mezclan las líneas de telemetría con lo que estás escribiendo, pega el comando completo y pulsa **Intro**. Si aparece de nuevo `PS C:\...>`, vuelve a ejecutar `.\Tello.cmd cliente` en esa pestaña e inicia sesión de nuevo.
 
 **Para comprobar también la espera sin escribir**, repite la prueba con un turno recién concedido. Haz que el segundo cliente pida turno y muestre `WAITING:1`. Deja ambas pestañas abiertas sin escribir. Al cumplirse 60 segundos desde la concesión del primer turno, el segundo cliente debe mostrar `EVENT:TURN_ACTIVE`. El turno pasa por sí solo.
+
+
+**Para comprobar la cola con tres clientes**, abre otra pestaña de cliente y entra con una de las cuentas. Con A al mando y B en espera, pide turno en la tercera conexión. Verás `WAITING:2`. Cierra B con `QUIT` y comprueba que la tercera conexión muestra `EVENT:QUEUE_POSITION:1` sin volver a pedir turno.
+
+La terminal muestra las lecturas cuando cambian la batería o la altura. Puedes escribir `TELEMETRIA` en la pestaña del cliente para volver a ver el último dato.
 
 ## 7. Despega y aterriza el simulador
 

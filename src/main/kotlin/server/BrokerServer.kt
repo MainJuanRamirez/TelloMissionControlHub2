@@ -9,6 +9,8 @@ import javax.net.ssl.SSLSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -43,9 +45,10 @@ class BrokerServer(
                     it.sendCommand(command)
                 }
             }
-            val turnManager = TurnManager(hasTelemetry = {
-                flight.isAvailable(telemetryPublisher.snapshot())
-            })
+            val turnManager = TurnManager(
+                hasTelemetry = { flight.isAvailable(telemetryPublisher.snapshot()) },
+                onPilotDisconnected = { flight.requireLandingIfAirborne(telemetryPublisher.snapshot()) }
+            )
             val commands = FlightCommands(turnManager, flight)
 
             BrokerHttpApi(httpPort, turnManager, history, telemetryPublisher).use { api ->
@@ -63,12 +66,10 @@ class BrokerServer(
                 }
 
                 launch {
-                    telemetryPublisher.samples.collect { sample ->
-                        println(
-                            "Telemetría: batería=${sample.batteryPercent} %, " +
-                                    "altura=${sample.heightCm} cm"
-                        )
-                    }
+                    telemetryPublisher.samples
+                        .map { "Telemetría: batería=${it.batteryPercent} %, altura=${it.heightCm} cm" }
+                        .distinctUntilChanged()
+                        .collect { println(it) }
                 }
 
                 launch {

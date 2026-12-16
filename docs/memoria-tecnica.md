@@ -43,10 +43,10 @@ Servidor
 El cliente abre TCP en el puerto `5000` del mismo ordenador. El canal se cifra con TLS. Los mensajes de aplicación son líneas de texto UTF-8. Primero se identifica la cuenta y luego se habilitan las peticiones y los avisos.
 
 - `AUTH:{…}` lleva usuario y contraseña por el canal cifrado. `AUTH_OK` y `WELCOME` anuncian que el acceso es válido. Si falla, el servidor envía `ERROR:AUTH_FAILED` y cierra.
-- `REQUEST_TURN` devuelve `TURN_GRANTED` o `WAITING:n`. Cuando se obtiene el turno, llega `EVENT:TURN_ACTIVE;TOKEN:<uuid>`. El cliente muestra el aviso y guarda el permiso sin mostrar su valor.
+- `REQUEST_TURN` devuelve `TURN_GRANTED` o `WAITING:n`. Si cambia tu posición en la cola, llega `EVENT:QUEUE_POSITION:n`. Cuando se obtiene el turno, llega `EVENT:TURN_ACTIVE;TOKEN:<uuid>`. El cliente muestra el aviso y guarda el permiso sin mostrar su valor.
 - `COMMAND:battery?;TOKEN:<uuid>` es un ejemplo de orden enviada por el cliente. También se aceptan `height?`, `takeoff` y `land`, y movimientos como `forward 30` o `cw 90`. El usuario escribe solo el comando y el cliente añade el token.
 - `RELEASE_TURN` devuelve el turno. `EVENT:TURN_REVOKED` avisa al cliente cuando pierde el permiso. `PING` / `PONG` permite comprobar la conexión. `QUIT` / `BYE` la cierra.
-- `EVENT:TELEMETRY;bat=100;h=0` es una muestra para los clientes conectados. Indica batería al 100 % y altura de 0 cm.
+- `EVENT:TELEMETRY;bat=100;h=0` es una muestra para los clientes conectados. Indica batería al 100 % y altura de 0 cm. La consola muestra los cambios y permite volver a ver la última lectura con `TELEMETRIA`.
 
 El gestor de turnos mantiene la lista en orden de llegada. Un `Mutex` permite que una sola tarea compruebe o cambie el turno a la vez. Comprobar el titular, su permiso y la vigencia antes de enviar una orden evita que se use una autorización que acaba de caducar. El turno dura 60 segundos.
 
@@ -56,7 +56,7 @@ Las órdenes salen por UDP hacia el puerto `8889`. Los datos del dron llegan al 
 
 Una lectura UDP puede ser `bat:100;h:0;`. El servidor lee los campos y reparte la muestra mediante `SharedFlow`. Así la misma lectura llega a más de un cliente y una conexión nueva puede recibir el último valor. La temperatura y la velocidad se incluyen en HTTP cuando están disponibles.
 
-**Vigilante.** Después de cinco segundos sin datos recientes, el servidor pausa el turno e invalida el permiso. Si el dron podría estar en el aire, solicita un aterrizaje. Reintenta si no recibe confirmación. En la ruta física exige una lectura posterior al `ok` que indique altura cero antes de reabrir la cola. En el simulador el `ok` ya indica que la altura se ha puesto a cero.
+**Vigilante.** Después de cinco segundos sin datos recientes, el servidor pausa el turno e invalida el permiso. Si el dron podría estar en el aire, solicita un aterrizaje. También lo solicita si se desconecta el piloto activo durante el vuelo, aunque sigan llegando lecturas. Reintenta si no recibe confirmación. En la ruta física exige una lectura posterior al `ok` que indique altura cero antes de reabrir la cola. En el simulador el `ok` ya indica que la altura se ha puesto a cero.
 
 Si se pierde completamente el enlace físico, la orden de seguridad podría no llegar. El servidor mantiene la pausa y no afirma que el Tello haya aterrizado sin confirmación. La prueba con un equipo físico debe hacerse bajo supervisión.
 

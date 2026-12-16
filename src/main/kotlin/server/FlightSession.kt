@@ -18,13 +18,7 @@ class FlightSession(
     // Consulto este estado desde el gestor de turnos, con el mismo bloqueo que protege la cola.
     fun isAvailable(state: TelemetrySnapshot): Boolean {
         val hasSignal = state.status == TelemetryStatus.ACTIVE
-        if (!hasSignal && (mayBeAirborne || (physical && (state.sample?.heightCm ?: 0) > 0))) {
-            if (!pendingLanding) {
-                pendingLanding = true
-                landingAcknowledgedAt = null
-                lastLandingAttempt = null
-            }
-        }
+        if (!hasSignal) requireLandingIfAirborne(state)
 
         // Con el Tello espero un «ok» y una lectura posterior a cero antes de abrir la cola.
         val confirmedAt = landingAcknowledgedAt
@@ -36,6 +30,15 @@ class FlightSession(
             println("[WATCHDOG] Aterrizaje del Tello confirmado por la telemetría")
         }
         return hasSignal && !pendingLanding
+    }
+
+    fun requireLandingIfAirborne(state: TelemetrySnapshot) {
+        val reportedAirborne = physical && (state.sample?.heightCm ?: 0) > 0
+        if (!pendingLanding && (mayBeAirborne || reportedAirborne)) {
+            pendingLanding = true
+            landingAcknowledgedAt = null
+            lastLandingAttempt = null
+        }
     }
 
     fun execute(userId: String, command: String): String {
@@ -52,7 +55,7 @@ class FlightSession(
         return "RESULT:$response"
     }
 
-    // Si la señal se pierde durante el vuelo, puedo pedir aterrizar aunque no haya piloto activo.
+    // Pido el aterrizaje pendiente aunque ya no haya un piloto conectado.
     fun landIfNeeded() {
         if (!pendingLanding || landingAcknowledgedAt != null) return
         val now = nowNanos()
