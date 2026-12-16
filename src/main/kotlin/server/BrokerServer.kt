@@ -9,6 +9,8 @@ import javax.net.ssl.SSLSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -64,12 +66,10 @@ class BrokerServer(
                 }
 
                 launch {
-                    telemetryPublisher.samples.collect { sample ->
-                        println(
-                            "Telemetría: batería=${sample.batteryPercent} %, " +
-                                    "altura=${sample.heightCm} cm"
-                        )
-                    }
+                    telemetryPublisher.samples
+                        .map { "Telemetría: batería=${it.batteryPercent} %, altura=${it.heightCm} cm" }
+                        .distinctUntilChanged()
+                        .collect { println(it) }
                 }
 
                 launch {

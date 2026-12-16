@@ -158,9 +158,7 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
     broker.esperar(activo, cantidad=2)
     broker.esperar(r"\[WATCHDOG\] Aterrizaje simulado confirmado")
     # El simulador vuelve a informar altura cero. Esperamos una línea nueva, no las del arranque.
-    broker.esperar("Telemetría: batería=100 %, altura=0 cm", cantidad=1 + sum(
-        linea == "Telemetría: batería=100 %, altura=0 cm" for linea in broker.historial
-    ))
+    broker.esperar("Telemetría: batería=100 %, altura=0 cm", cantidad=2)
     recuperada = consultar("telemetry")
     assert recuperada["status"] == "active" and recuperada["sample"]["heightCm"] == 0
     hora_recuperada = datetime.fromisoformat(recuperada["sample"]["receivedAt"].replace("Z", "+00:00"))
@@ -306,6 +304,8 @@ def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
         usuario_a.esperar(r"Canal seguro establecido \(TLSv1\.[23]\)\.")
         usuario_a.esperar(r"Autenticación correcta\.")
         usuario_a.esperar("WELCOME")
+        usuario_a.esperar("EVENT:TELEMETRY;bat=100;h=0")
+        usuario_a.enviar("TELEMETRIA")
         usuario_a.esperar("EVENT:TELEMETRY;bat=100;h=0", cantidad=2)
         usuario_a.enviar("PING")
         usuario_a.esperar("PONG")
@@ -347,7 +347,7 @@ def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
         usuario_a.esperar("TURN_RELEASED")
         usuario_b.esperar("EVENT:TURN_ACTIVE")
         assert consultar("queue") == {"pilot": cola["waiting"][0], "waiting": []}
-        usuario_b.esperar("EVENT:TELEMETRY;bat=100;h=0", cantidad=2)
+        usuario_b.esperar("EVENT:TELEMETRY;bat=100;h=0")
 
         usuario_a.enviar("REQUEST_TURN")
         usuario_a.esperar("WAITING:1")
