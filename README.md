@@ -1,123 +1,49 @@
 # Tello Mission Control Hub
 
-El proyecto deja que dos personas compartan un dron por turnos. Para la demo, el servidor arranca un dron simulado y los clientes ven su batería y altura. Puedes probarlo en tu ordenador sin tener el Tello a mano.
+Dos personas quieren controlar el mismo dron. A pide turno primero y lo recibe. B sigue viendo la batería y la altura mientras espera. Cuando A cede el turno, el servidor avisa a B de que ya puede mandar órdenes.
 
-Descarga o actualiza el proyecto desde la [rama principal `main`](https://github.com/MainJuanRamirez/TelloMissionControlHub2/tree/main).
-
-**Para empezar desde cero:** sigue el [manual de primer arranque en Windows](docs/primer-arranque-windows.md). Incluye descarga, instalación, las tres pestañas de IntelliJ y los mensajes que debes ver en cada paso.
+Puedes probarlo en tu ordenador con un simulador, que imita lo que hace el dron. El proyecto también puede conectarse a un Tello físico.
 
 ## Probar la demo en Windows con IntelliJ
 
-### Antes de empezar
+Necesitas **JDK 21**. Descarga el proyecto desde la rama `main` y abre en IntelliJ la carpeta que contiene `Tello.cmd`. En el panel **Terminal**, comprueba la versión con `java -version`. También puedes usar tres ventanas de PowerShell abiertas en la carpeta del proyecto. [Descargar desde GitHub](https://github.com/MainJuanRamirez/TelloMissionControlHub2/tree/main) · [Manual desde cero](docs/primer-arranque-windows.md)
 
-1. En IntelliJ, pulsa **File → Open** y selecciona la carpeta del proyecto que contiene el archivo `Tello.cmd`.
-2. Abre **View → Tool Windows → Terminal**. Aparece un panel en la parte inferior de IntelliJ donde puedes escribir comandos. En PowerShell la línea empieza por `PS`. Si tu terminal muestra Git Bash, escribe `powershell` y pulsa **Enter** para usar los comandos de esta guía.
-3. Escribe `dir Tello.cmd`. Si IntelliJ muestra el archivo, estás en la carpeta correcta. Escribe también `java -version` y comprueba que la versión empieza por `21`. Si Java no aparece, instala **JDK 21**, configura `JAVA_HOME` y la ruta de Java en Windows, y vuelve a abrir IntelliJ.
+1. En la primera pestaña, ejecuta `.\Tello.cmd preparar`. La primera vez necesitas Internet para descargar las herramientas. El programa te pedirá una contraseña para los certificados y una para cada cuenta de la demo.
+2. En la misma pestaña, ejecuta `.\Tello.cmd servidor` y escribe la contraseña de los certificados. Espera a que aparezca `Esperando conexiones...` y deja esa pestaña abierta.
+3. Pulsa **+** dos veces para abrir otras dos pestañas. En cada una, ejecuta `.\Tello.cmd cliente`. Escribe primero la contraseña de los certificados y después el usuario y su contraseña. En la segunda pestaña entra con `alumno-a` y en la tercera con `alumno-b`. Cuando aparezca `WELCOME`, el cliente está conectado.
 
-Durante la demo usarás **tres pestañas del panel Terminal**, todas dentro de la misma ventana de IntelliJ. El botón **+** de ese panel abre otra pestaña de comandos y deja la anterior funcionando. Es distinto del botón para abrir un archivo en el editor. El dibujo usa nombres para que te orientes. IntelliJ puede llamar **Local** a todas las pestañas.
+Antes de escribir una orden, mira en qué pestaña estás. El turno dura 60 segundos desde que se concede.
 
-```text
-Panel Terminal de IntelliJ
-┌───────────────┬───────────────┬───────────────┬─────┐
-│ 1. Servidor   │ 2. Cliente A  │ 3. Cliente B  │  +  │
-└───────────────┴───────────────┴───────────────┴─────┘
-  Se queda          alumno-a        alumno-b      Abre una
-  en marcha                                       pestaña aquí
-```
+| Pestaña | Qué escribes | Qué verás |
+| --- | --- | --- |
+| 2 · A | `REQUEST_TURN` | `EVENT:TURN_ACTIVE`. A ya tiene permiso. |
+| 3 · B | `REQUEST_TURN` | `WAITING:1`. B queda primero en la cola y sigue viendo los datos. |
+| 3 · B | `COMMAND:battery?` | `ERROR:NOT_ACTIVE`. B todavía está esperando. |
+| 2 · A | `COMMAND:battery?` | `RESULT:100`. A ha consultado la batería del simulador. |
+| 2 · A | `RELEASE_TURN` | `TURN_RELEASED` en A y `EVENT:TURN_ACTIVE` en B. |
+| 3 · B | `COMMAND:takeoff` | `RESULT:ok` y después `h=50`. El simulador está en el aire. |
+| 3 · B | `COMMAND:land` | `RESULT:ok` y después `h=0`. El simulador vuelve al suelo. |
 
-Si no ves el **+**, abre el menú del panel Terminal y busca **New Session** o **Nueva sesión**. Si prefieres usar PowerShell fuera de IntelliJ, puedes abrir tres ventanas de PowerShell en la carpeta del proyecto y seguir el mismo orden.
+Si cambian la batería o la altura, aparece una nueva lectura. Puedes escribir `TELEMETRIA` para volver a ver el último dato. Si alguien sale de la cola y cambias de puesto, verás un aviso como `EVENT:QUEUE_POSITION:1`.
 
-### 1. Pestaña 1 · Preparar y abrir el servidor
-
-En la primera pestaña, escribe:
-
-```powershell
-.\Tello.cmd preparar
-```
-
-La primera vez puede tardar porque descarga las herramientas del proyecto. Después, responde a las tres preguntas en este orden:
-
-| Pregunta que aparece | Qué debes escribir |
-| --- | --- |
-| Contraseña para los certificados | Elige una de al menos seis caracteres. La usarás al abrir el servidor y los dos clientes. |
-| Contraseña para `alumno-a` | Elige la contraseña con la que entrará el primer cliente. |
-| Contraseña para `alumno-b` | Elige la contraseña con la que entrará el segundo cliente. |
-
-La primera contraseña abre los archivos que ayudan al cliente a comprobar que está hablando con tu servidor. Las otras dos sirven para entrar a cada cuenta. Al escribir una contraseña no verás letras ni asteriscos. Escríbela y pulsa **Enter** como siempre. Cuando salga `Preparación completada.` o `La preparación ya existe.`, en **esa misma pestaña** escribe:
+Para enseñar el historial, abre una cuarta pestaña de PowerShell con el servidor todavía en marcha y ejecuta:
 
 ```powershell
-.\Tello.cmd servidor
+(Invoke-RestMethod http://127.0.0.1:8090/api/v1/history).entries
 ```
 
-Escribe la contraseña de los **certificados**, la primera de la tabla. Espera el mensaje `Esperando conexiones...`. Las líneas de batería y altura que aparezcan después son normales: el servidor está recibiendo datos del simulador. **Deja la pestaña 1 abierta y en marcha.** No escribas en ella el comando de cliente.
+Al terminar, escribe `QUIT` en A y B. Después pulsa **Ctrl+C** en la pestaña del servidor para detenerlo junto con el simulador.
 
-### 2. Pestaña 2 · Abrir el cliente A
+## Si te quedas atascado
 
-1. Pulsa **+** en el panel **Terminal**. Deberías ver dos pestañas. Selecciona la que se acaba de abrir. Si se abre en otra carpeta, escribe `cd "C:\ruta\TelloMissionControlHub2"` cambiando la ruta del ejemplo por la carpeta que abriste en IntelliJ. Comprueba que `dir Tello.cmd` encuentra el archivo.
-2. En la **pestaña 2**, escribe:
+- **Ves `PS C:\...>` en una pestaña de cliente.** El cliente se ha cerrado. Vuelve a ejecutar `.\Tello.cmd cliente` en esa pestaña.
+- **Ves `ERROR:NOT_ACTIVE` cuando te toca enviar una orden.** Pide turno de nuevo con `REQUEST_TURN` y espera a `EVENT:TURN_ACTIVE`.
+- **Ves `ERROR:TELEMETRY_UNAVAILABLE`.** El servidor está esperando datos recientes o una confirmación de aterrizaje. Mira los avisos en la primera pestaña.
+- **Quieres probar con el Tello del aula.** Usa `.\Tello.cmd servidor-auto` y comprueba que aparece `Modo real`. Empieza con el aparato en el suelo. La ruta física se probó con un dispositivo emulado y queda validarla con el Tello del aula. [Prueba supervisada con el Tello](docs/guia-tecnica.md#comprobación-pendiente-con-el-tello-del-aula)
 
-   ```powershell
-   .\Tello.cmd cliente
-   ```
+## Pruebas y documentación
 
-3. Escribe la contraseña de los **certificados**. Cuando pregunte por el usuario, escribe `alumno-a`. Después, escribe la contraseña que elegiste para **alumno-a**.
-4. Si aparece `WELCOME`, el cliente ha entrado. Deberías ver líneas como `EVENT:TELEMETRY;bat=100;h=0`. Significa batería al 100 % y altura de 0 cm. Por ahora deja la pestaña abierta. Pulsa **+** para seguir con el cliente B, sin pulsar la **X** de la pestaña que ya está abierta.
-
-### 3. Pestaña 3 · Abrir el cliente B
-
-Pulsa **+** una vez más. En la **pestaña 3** ejecuta el mismo comando, `.\Tello.cmd cliente`. Escribe la contraseña de los **certificados** y, esta vez, entra como **`alumno-b`** con su propia contraseña. Espera a que aparezca `WELCOME`. Ahora las tres pestañas están en uso.
-
-### 4. Probar cómo se pasan el turno
-
-Haz clic en la pestaña indicada antes de escribir cada comando. Los avisos de batería y altura pueden seguir apareciendo mientras escribes.
-
-| Paso | Haz clic en | Escribe y pulsa **Enter** | Qué comprobar |
-| --- | --- | --- | --- |
-| 1 | Pestaña 2, cliente A | `REQUEST_TURN` | Aparece `TURN_GRANTED` y también `EVENT:TURN_ACTIVE`. A ya tiene permiso. |
-| 2 | Pestaña 3, cliente B | `REQUEST_TURN` | Aparece `WAITING:1`. B queda primero en la cola. |
-| 3 | Pestaña 2, cliente A | `COMMAND:battery?` | Aparece `RESULT:100`. A puede consultar la batería. |
-| 4 | Pestaña 2, cliente A | `RELEASE_TURN` | A ve `TURN_RELEASED` y, al volver a mirar la pestaña 3, B ve `EVENT:TURN_ACTIVE`. |
-
-Si quieres ver el vuelo, **en la pestaña del cliente que tiene el turno** escribe `COMMAND:takeoff`. Verás `RESULT:ok` y la altura subirá a 50 cm. Escribe `COMMAND:forward 30` para avanzar 30 cm y `COMMAND:cw 90` para girar 90 grados a la derecha. La pestaña del servidor muestra la posición y el rumbo. Escribe `COMMAND:land` para volver a 0 cm.
-
-El turno dura 60 segundos desde que se concede. Si estás mirando los datos o esperando en la cola, puedes dejar el cliente abierto sin escribir. La consola muestra la primera lectura y los cambios de batería o altura. Escribe `TELEMETRIA` para volver a ver el último dato. Si cambia tu posición en la cola, verás `EVENT:QUEUE_POSITION:n`. Si vuelve a aparecer `PS C:\...>`, el cliente se ha cerrado. Ejecuta allí otra vez `.\Tello.cmd cliente` y entra de nuevo.
-
-### 5. Cerrar la demo
-
-En las pestañas **2 y 3**, escribe `QUIT` y espera a que vuelva la línea de comandos. Luego selecciona la **pestaña 1**, la del servidor, y pulsa **Ctrl+C**. Así se cierra también el simulador.
-
-La preparación reutiliza las cuentas existentes. Solo necesitas volver a ejecutar `.\Tello.cmd preparar` si acabas de descargar cambios o todavía no has preparado esa cuenta de Windows.
-
-## Dónde leer el código
-
-Sigue este orden. Los comentarios están dentro de los archivos y explican el paso que vas a ver cuando ejecutas la demo.
-
-1. [Main.kt](src/main/kotlin/server/Main.kt) elige el modo simulado, arranca el simulador y lo detiene al cerrar.
-2. [TelloClient.kt](src/main/kotlin/client/TelloClient.kt) envía lo que escribes y recibe los avisos del servidor. Guarda el token del turno sin mostrarlo en pantalla.
-3. [ClientHandler.kt](src/main/kotlin/server/ClientHandler.kt) comprueba el inicio de sesión y responde a cada cliente.
-4. [TurnManager.kt](src/main/kotlin/server/TurnManager.kt) lleva la lista de espera y cambia el permiso cada vez que cambia el turno.
-5. [TelloSimulator.kt](src/main/kotlin/simulator/TelloSimulator.kt) mantiene la altura de la demo. [FlightSession.kt](src/main/kotlin/server/FlightSession.kt) pide aterrizar si se pierde la señal con el simulador en el aire.
-
-## Si un paso falla
-
-| Mensaje o problema | Qué comprobar |
-| --- | --- |
-| Java no se encuentra o la versión es incorrecta | Usa JDK 21 y comprueba su versión con `java -version` en la terminal de IntelliJ. |
-| `Primero ejecuta Tello.cmd preparar` | Vuelve al paso de preparar la demo desde la carpeta donde está `Tello.cmd`. |
-| La contraseña de los certificados es incorrecta | Es la primera de las tres que te pidió el programa al preparar la demo. |
-| Se rechaza la conexión | Abre primero el servidor y espera a que diga `Esperando conexiones...`. |
-| Se rechaza el inicio de sesión | Usa `alumno-a` o `alumno-b` con su propia contraseña de cuenta. |
-| Ves `ERROR:TELEMETRY_UNAVAILABLE` | El simulador todavía no envía datos recientes. El servidor guarda la cola y vuelve a avisar con `EVENT:TURN_ACTIVE` cuando recupera un turno. |
-| El puerto está ocupado | Cierra la demo anterior en la pestaña donde la arrancaste y vuelve a abrir el servidor. |
-
-## Usar el Tello físico
-
-La demo anterior utiliza el simulador. El comando `.\Tello.cmd servidor-auto` intenta detectar el Tello en su Wi-Fi y arranca el simulador si no recibe respuesta. La ruta física ya está implementada y probada con un equipo emulado. Para comprobarla con el aparato del aula, sigue la [prueba supervisada con el Tello](docs/guia-tecnica.md#comprobación-pendiente-con-el-tello-del-aula).
-
-## Pruebas y documentación del proyecto
-
-- En Windows, ejecuta `.\gradlew.bat check` para las pruebas automáticas de Kotlin.
-- [Guía técnica](docs/guia-tecnica.md), [seguimiento y resultados](docs/seguimiento.md), [contrato OpenAPI](docs/openapi.yaml) y [diseño de seguridad](docs/diseno-seguridad-tcp.md).
-- [Arranque manual y pruebas de Linux](docs/guia-tecnica.md#arranque-manual-y-pruebas-de-integración). Linux se usa para la validación del entorno Cloud, incluida la prueba que pausa el simulador. Para usar la demo en Windows basta con los pasos de arriba.
-
-- [Memoria técnica](docs/memoria-tecnica.md). Resume la arquitectura, los protocolos, las decisiones y las pruebas de la entrega.
+- Para ejecutar las pruebas automáticas en Windows, escribe `.\gradlew.bat check`. En Linux también puedes ejecutar la prueba que abre el servidor y varios clientes. [Pruebas de integración](docs/guia-tecnica.md#arranque-manual-y-pruebas-de-integración)
+- Para entender qué hace el servidor desde que A pide turno hasta que B puede mandar una orden, empieza por la guía técnica. [Guía técnica](docs/guia-tecnica.md)
+- Para la entrega, la memoria explica la arquitectura, cómo viajan las órdenes, cómo se protegen y qué hemos probado. [Memoria técnica](docs/memoria-tecnica.md) · [Contrato OpenAPI](docs/openapi.yaml)
+- Para consultar resultados de cada cambio y las decisiones sobre las cuentas y la conexión segura, abre el seguimiento y el diseño de seguridad. [Seguimiento](docs/seguimiento.md) · [Diseño de seguridad](docs/diseno-seguridad-tcp.md)
