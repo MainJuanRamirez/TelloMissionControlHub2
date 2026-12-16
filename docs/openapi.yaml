@@ -1,3 +1,4 @@
+# Describe lo que devuelve cada consulta HTTP y cómo debe verse su respuesta JSON.
 openapi: 3.1.0
 info:
   title: Tello Mission Control Hub
@@ -143,6 +144,7 @@ components:
           description: Identificador único de la ejecución.
         clientId:
           $ref: '#/components/schemas/ClienteId'
+          description: Identificador del cliente, o watchdog para un aterrizaje automático.
         command:
           type: string
           minLength: 1

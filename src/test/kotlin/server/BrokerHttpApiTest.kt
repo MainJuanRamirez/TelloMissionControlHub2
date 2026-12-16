@@ -1,3 +1,4 @@
+// Prueba el servicio HTTP por red, con un broker sin muestras de telemetría.
 package server
 
 import java.net.URI
@@ -8,6 +9,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
 
+// Consultamos el servidor igual que lo haría PowerShell y comparamos sus respuestas.
+// Usamos un puerto libre elegido por el sistema para no ocupar el puerto fijo de la demo.
+/** Abre un puerto de prueba y revisa respuestas HTTP reales, incluido el caso sin muestras. */
 class BrokerHttpApiTest {
     @Test
     fun consultaElEstadoInicialYRechazaRutasOMetodosIncorrectos() {
@@ -15,6 +19,7 @@ class BrokerHttpApiTest {
             api.start()
             HttpClient.newHttpClient().use { client ->
                 val base = "http://127.0.0.1:${api.port}/api/v1"
+                // Probamos el momento anterior a la primera lectura. Queremos ver waiting y sample vacío, incluso con el servidor en marcha.
                 val waiting = client.send(
                     HttpRequest.newBuilder(URI("$base/telemetry")).GET().build(),
                     BodyHandlers.ofString()
@@ -26,6 +31,7 @@ class BrokerHttpApiTest {
                     Json.parseToJsonElement(waiting.body())
                 )
 
+                // POST se usa aquí a propósito como método equivocado. El servidor debe contestar 405 sin procesar la petición.
                 val post = client.send(
                     HttpRequest.newBuilder(URI("$base/queue")).POST(HttpRequest.BodyPublishers.noBody()).build(),
                     BodyHandlers.discarding()
