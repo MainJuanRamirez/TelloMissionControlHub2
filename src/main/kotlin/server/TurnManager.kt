@@ -15,7 +15,8 @@ class TurnGrant(val userId: String, val token: UUID, val startedAtNanos: Long)
 class TurnManager(
     turnDurationMillis: Long = 60_000,
     private val nowNanos: () -> Long = System::nanoTime,
-    private val hasTelemetry: () -> Boolean = { true }
+    private val hasTelemetry: () -> Boolean = { true },
+    private val onPilotDisconnected: () -> Unit = {}
 ) {
 
     private val mutex = Mutex()
@@ -56,6 +57,7 @@ class TurnManager(
             waitingQueue.remove(userId)
 
             if (activeUser == userId) {
+                onPilotDisconnected()
                 grantTurnLocked(null)
             }
             refreshLocked()

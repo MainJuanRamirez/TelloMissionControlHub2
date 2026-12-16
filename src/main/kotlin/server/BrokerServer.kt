@@ -43,9 +43,10 @@ class BrokerServer(
                     it.sendCommand(command)
                 }
             }
-            val turnManager = TurnManager(hasTelemetry = {
-                flight.isAvailable(telemetryPublisher.snapshot())
-            })
+            val turnManager = TurnManager(
+                hasTelemetry = { flight.isAvailable(telemetryPublisher.snapshot()) },
+                onPilotDisconnected = { flight.requireLandingIfAirborne(telemetryPublisher.snapshot()) }
+            )
             val commands = FlightCommands(turnManager, flight)
 
             BrokerHttpApi(httpPort, turnManager, history, telemetryPublisher).use { api ->
