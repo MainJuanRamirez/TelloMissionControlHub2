@@ -2,81 +2,114 @@
 
 **Memoria técnica · DAM · Módulo 0490**
 
-## 1. Objetivo y alcance
+## 1. Qué hace el proyecto
 
-El proyecto permite que varias personas compartan un dron sin darle órdenes contradictorias. Cada cliente puede ver los datos, pero solo quien tiene el turno puede enviar una orden. El servidor central, llamado *broker* en el código, coordina la cola, comprueba los permisos y conserva un historial durante la ejecución.
+Imagina que compartes un dron con otra persona. Si los dos enviáis órdenes a la vez, ¿a quién debería hacer caso? Nuestro programa lo resuelve con turnos. Los dos podéis ver la batería y la altura. Solo quien tiene el turno puede mandar una orden al dron.
 
-La aplicación se ha escrito en Kotlin para Java 21. Tiene un modo simulado para la demostración y un modo automático para el aula. En modo automático, el servidor intenta reconocer el Tello en su Wi-Fi. Si no responde, lanza el simulador. La demostración se puede hacer enteramente con el simulador, tal como permite el enunciado.
+En la demostración, A pide el turno primero. B también lo pide y queda esperando. Cuando A lo cede, el servidor avisa a B de que ya puede controlar el dron. Si A se olvida de cederlo, el turno termina a los 60 segundos.
 
-**Alcance de la comprobación.** En Linux se ejecutaron las pruebas automatizadas y una demostración con dos clientes reales conectados al simulador. La ruta UDP para el Tello se probó con un dispositivo emulado. La ejecución en Windows e IntelliJ y la prueba con un Tello físico siguen pendientes.
+### Las tres piezas
 
-**Dónde consultar los detalles.** El [manual de primer arranque](primer-arranque-windows.md) guía la demostración desde cero. El [seguimiento](seguimiento.md) recoge los resultados de cada hito y la [guía técnica](guia-tecnica.md) amplía el recorrido por el código.
+| Pieza | Qué hace |
+|---|---|
+| Cliente | Es la terminal donde cada persona escribe órdenes y ve los avisos. |
+| Servidor | Comprueba quién se conecta, lleva la cola y decide qué órdenes pasan al dron. En el código también se llama *broker*. |
+| Tello o simulador | Recibe las órdenes y devuelve datos como la batería y la altura. El simulador imita ese comportamiento en el mismo ordenador. |
 
-## 2. Arquitectura y procesos
+El proyecto está escrito en Kotlin y usa Java 21. Para la demo se puede elegir directamente el simulador. También hay un modo automático que busca el Tello en su red Wi-Fi y abre el simulador si el dron no responde.
+
+## 2. Cómo hablan las piezas
 
 ```text
-Cliente A ─┐                                   ┌─ Tello físico
-           ├─ TCP cifrado ─► Servidor ── UDP ──┤
-Cliente B ─┘                 │                 └─ Simulador (proceso hijo)
-                             └─ HTTP local para consultar el estado
+Cliente A ─┐
+           ├─ TCP + TLS, 5000 ─ Servidor ─ UDP ─ Tello o simulador
+Cliente B ─┘                       │
+                                   └─ Consultas HTTP, 8090
 ```
 
-Los clientes y el servidor se ejecutan como programas separados. El simulador, si hace falta, se inicia desde el servidor con `ProcessBuilder`. Java identifica ese proceso con un PID. El servidor lee la salida del simulador en un hilo aparte y lo detiene durante el cierre normal. Si falla el arranque del servidor después de lanzar el simulador, también ejecuta la limpieza.
+- **Entre el cliente y el servidor.** TCP mantiene abierta la conexión. TLS cifra lo que viaja por ella, como la contraseña y las órdenes.
+- **Entre el servidor y el dron.** UDP envía mensajes cortos por separado. El servidor manda órdenes al puerto 8889 y escucha los datos del dron en el 8890.
+- **Para consultar el estado.** HTTP permite pedir la cola, el historial y la última lectura desde el mismo ordenador.
 
-En el servidor hay tareas que avanzan por separado. Una espera conexiones, otra escucha las muestras del dron y otras revisan el plazo de los turnos y el estado de la telemetría. Cada cliente conectado tiene una tarea que lee sus peticiones y otras que le envían los avisos de cambio de turno y las muestras. Así, los clientes pueden ver la batería aunque nadie esté escribiendo en su consola.
-
-**Tareas que avanzan a la vez dentro del servidor**
+### Qué puede pasar a la vez
 
 ```text
 Servidor
-├─ Aceptar clientes TCP
-│  └─ Por cliente: leer órdenes y enviar avisos
-├─ Escuchar muestras UDP ─► repartir batería y altura
-├─ Revisar turnos y falta de señal ─► aterrizar si procede
-└─ Atender consultas HTTP ─► cola, historial y última muestra
+├─ Acepta conexiones nuevas
+├─ Lee las órdenes de cada cliente y le envía avisos
+├─ Recibe y reparte la batería y la altura
+├─ Revisa los turnos y la señal del dron
+└─ Responde a las consultas HTTP
 ```
 
-**Archivos clave.** [Main.kt](../src/main/kotlin/server/Main.kt) elige el modo. [BrokerServer.kt](../src/main/kotlin/server/BrokerServer.kt) reúne las tareas. [ProcessManager.kt](../src/main/kotlin/simulator/ProcessManager.kt) arranca y cierra el simulador.
+Usamos **corrutinas** para que esas tareas puedan avanzar de forma independiente. Mientras A escribe, B puede seguir recibiendo datos. Al mismo tiempo, el servidor puede comprobar si el turno ha caducado.
 
-## 3. Protocolo entre cliente y servidor
+El simulador se abre como un programa aparte mediante `ProcessBuilder`. El servidor lee su salida y lo detiene al cerrar. Si el arranque falla después de abrirlo, también lo cierra.
 
-El cliente abre TCP en el puerto `5000` del mismo ordenador. El canal se cifra con TLS. Los mensajes de aplicación son líneas de texto UTF-8. Primero se identifica la cuenta y luego se habilitan las peticiones y los avisos.
+## 3. Qué ocurre cuando A y B piden turno
 
-- `AUTH:{…}` lleva usuario y contraseña por el canal cifrado. `AUTH_OK` y `WELCOME` anuncian que el acceso es válido. Si falla, el servidor envía `ERROR:AUTH_FAILED` y cierra.
-- `REQUEST_TURN` devuelve `TURN_GRANTED` o `WAITING:n`. Si cambia tu posición en la cola, llega `EVENT:QUEUE_POSITION:n`. Cuando se obtiene el turno, llega `EVENT:TURN_ACTIVE;TOKEN:<uuid>`. El cliente muestra el aviso y guarda el permiso sin mostrar su valor.
-- `COMMAND:battery?;TOKEN:<uuid>` es un ejemplo de orden enviada por el cliente. También se aceptan `height?`, `takeoff` y `land`, y movimientos como `forward 30` o `cw 90`. El usuario escribe solo el comando y el cliente añade el token.
-- `RELEASE_TURN` devuelve el turno. `EVENT:TURN_REVOKED` avisa al cliente cuando pierde el permiso. `PING` / `PONG` permite comprobar la conexión. `QUIT` / `BYE` la cierra.
-- `EVENT:TELEMETRY;bat=100;h=0` es una muestra para los clientes conectados. Indica batería al 100 % y altura de 0 cm. La consola muestra los cambios y permite volver a ver la última lectura con `TELEMETRIA`.
+1. **A y B entran con su cuenta.** El cliente comprueba el certificado del servidor y después envía el usuario y la contraseña. Si el acceso es válido, aparece `WELCOME`.
+2. **A escribe `REQUEST_TURN`.** Recibe `EVENT:TURN_ACTIVE` y ya puede enviar órdenes.
+3. **B escribe `REQUEST_TURN`.** Ve `WAITING:1`. Es la primera persona de la cola y sigue viendo la batería y la altura. Si cambia su posición, recibe `EVENT:QUEUE_POSITION:n`.
+4. **A escribe `RELEASE_TURN`.** El servidor da paso a B. B recibe `EVENT:TURN_ACTIVE` y puede enviar su primera orden.
 
-El gestor de turnos mantiene la lista en orden de llegada. Un `Mutex` permite que una sola tarea compruebe o cambie el turno a la vez. Comprobar el titular, su permiso y la vigencia antes de enviar una orden evita que se use una autorización que acaba de caducar. El turno dura 60 segundos.
+### Por qué el turno funciona aunque los dos pidan a la vez
 
-## 4. Comunicación con el dron y pérdida de señal
+La cola sigue el orden de llegada. Usamos un **Mutex**, que permite que una sola tarea compruebe y cambie la cola en cada momento. Así dos peticiones simultáneas no pueden tomar el mismo turno libre.
 
-Las órdenes salen por UDP hacia el puerto `8889`. Los datos del dron llegan al puerto `8890`. El modo físico usa `192.168.10.1` y el simulado `127.0.0.1`. En recepción se comprueba la dirección de origen. La detección espera una respuesta `ok` al mensaje `command`. Un socket abierto por sí solo no confirma que haya un dron.
+Cada turno tiene un código temporal llamado **token UUID**. Cuando A escribe `COMMAND:battery?`, el cliente añade el código automáticamente. El servidor comprueba que la orden viene de la conexión que tiene el turno y que el código sigue vigente. El código se invalida al ceder el turno, al caducar o al desconectarse.
 
-Una lectura UDP puede ser `bat:100;h:0;`. El servidor lee los campos y reparte la muestra mediante `SharedFlow`. Así la misma lectura llega a más de un cliente y una conexión nueva puede recibir el último valor. La temperatura y la velocidad se incluyen en HTTP cuando están disponibles.
+### Cómo se guardan las contraseñas
 
-**Vigilante.** Después de cinco segundos sin datos recientes, el servidor pausa el turno e invalida el permiso. Si el dron podría estar en el aire, solicita un aterrizaje. También lo solicita si se desconecta el piloto activo durante el vuelo, aunque sigan llegando lecturas. Reintenta si no recibe confirmación. En la ruta física exige una lectura posterior al `ok` que indique altura cero antes de reabrir la cola. En el simulador el `ok` ya indica que la altura se ha puesto a cero.
+El programa guarda un resumen calculado con **SHA-256**. Antes de calcularlo añade un valor aleatorio diferente para cada cuenta, llamado **sal**. Así dos cuentas con la misma contraseña guardan resúmenes distintos. Los archivos de cuentas y certificados se preparan en el ordenador donde se ejecuta la demo.
 
-Si se pierde completamente el enlace físico, la orden de seguridad podría no llegar. El servidor mantiene la pausa y no afirma que el Tello haya aterrizado sin confirmación. La prueba con un equipo físico debe hacerse bajo supervisión.
+## 4. Qué vemos del dron y qué pasa si falla la señal
 
-## 5. Consultas HTTP y seguridad
+### Una lectura en las dos pantallas
 
-La API HTTP de lectura escucha en `127.0.0.1:8090`. El contrato completo, con campos y ejemplos JSON, está en [OpenAPI](openapi.yaml).
+El simulador puede enviar `bat:100;h:0;`. Significa 100 % de batería y 0 cm de altura. Estos datos que el dron va enviando se llaman **telemetría**. El servidor usa **SharedFlow** para repartir una lectura a varias personas y conservar la última para quien acaba de conectarse.
 
-- `GET /api/v1/queue` muestra el titular y la fila. El servidor obtiene los dos datos juntos para que correspondan al mismo momento.
-- `GET /api/v1/history` muestra qué órdenes se ejecutaron y cuándo. El actor `watchdog` identifica una orden de aterrizaje de seguridad.
-- `GET /api/v1/telemetry` muestra la última lectura y su estado. Si caduca, se conserva con estado `stale`. Sin muestras, el estado es `waiting`.
-- Las tres consultas devuelven JSON. El contrato describe la respuesta correcta `200` y el error interno `500`. HTTP queda en la interfaz local y solo permite consultar.
+Tras el despegue simulado, A y B ven la altura subir a 50 cm. La terminal muestra la primera lectura y los cambios. Con `TELEMETRIA` se puede volver a ver el último dato.
 
-**Contraseñas y permisos.** Las cuentas guardan un resumen SHA-256 con una sal aleatoria por cuenta, de acuerdo con el enunciado. TLS protege el intercambio y el cliente verifica la identidad del servidor antes de enviar sus datos. Certificados, contraseñas y cuentas de la demo se mantienen fuera del repositorio. El permiso de turno se genera por concesión, solo se entrega a su titular y se invalida al ceder, vencer o cerrar la conexión. El historial y la API nunca muestran ese permiso.
+### Cuándo se pide un aterrizaje de seguridad
 
-## 6. Instalación, prueba y defensa
+- Si pasan cinco segundos sin datos recientes, el servidor pausa los turnos. Si el dron podría estar en el aire, solicita un aterrizaje.
+- Si se desconecta quien tiene el turno y el dron podría seguir en el aire, también solicita aterrizar. La cola espera la confirmación antes de dar otro turno.
 
-**Requisitos.** Java 21 y una copia de la rama del proyecto. En Windows, IntelliJ IDEA sirve para abrir la carpeta y disponer de varias pestañas de terminal. El [manual de primer arranque](primer-arranque-windows.md) incluye los comandos, las contraseñas que se piden y las respuestas esperadas.
+El simulador confirma que ha aterrizado al responder `ok`. Para el Tello físico, el servidor espera además una lectura posterior de altura cero. Si se corta por completo la conexión con el aparato, la orden podría no llegar. En ese caso, el servidor mantiene la pausa mientras espera la confirmación.
 
-**Guion de comprobación.** Ejecuta `.\Tello.cmd preparar`, abre `.\Tello.cmd servidor` y conecta dos clientes con `.\Tello.cmd cliente`, uno por pestaña. A pide turno. B lo pide después y debe ver `WAITING:1`. A lo libera y B debe recibir `EVENT:TURN_ACTIVE`. B despega hasta 50 cm, puede avanzar y girar, y aterriza a 0 cm. Comprueba el historial y cierra primero los clientes y luego el servidor.
+El arranque automático busca al Tello en `192.168.10.1` y espera una respuesta `ok`. En el modo simulado, el servidor y el simulador se comunican en el mismo ordenador.
 
-**Pruebas automatizadas.** En Windows utiliza `.\gradlew.bat check`. En el entorno de pruebas Linux se usó `bash gradlew --offline --no-daemon check installDist` y después `python3 scripts/prueba-simulacion.py`. El segundo comando prueba la demo completa, incluida la pérdida de telemetría. Las evidencias y los casos pendientes se detallan en [Seguimiento](seguimiento.md).
+## 5. Qué podemos consultar después de una orden
 
-**Defensa en pareja.** El enunciado reserva 5 minutos para arquitectura, 5 para la demo y 2 para preguntas. Conviene que ambos sepáis mostrar una petición de turno, seguir una lectura de batería y explicar qué ocurre cuando dejan de llegar datos. La demostración con el simulador es suficiente para el bloque oral.
+Mientras el servidor está abierto, puedes consultar su estado por HTTP en `127.0.0.1:8090`. La respuesta llega en **JSON**, un formato de texto que organiza los datos por nombre. Estas son las tres consultas disponibles.
+
+| Consulta | Qué enseña |
+|---|---|
+| `GET /api/v1/queue` | Quién tiene el turno y quién espera. |
+| `GET /api/v1/history` | Las órdenes confirmadas, quién las envió y a qué hora. |
+| `GET /api/v1/telemetry` | La última lectura y si sigue siendo reciente. |
+
+Después del vuelo simulado, puedes abrir el historial en otra pestaña de PowerShell.
+
+```powershell
+(Invoke-RestMethod http://127.0.0.1:8090/api/v1/history).entries
+```
+
+Si B despegó y aterrizó, puedes buscar `takeoff` y `land`. Si el servidor registró un aterrizaje de seguridad, esa orden aparece con el actor `watchdog`. Al reiniciar el servidor, el historial empieza de nuevo porque se guarda en memoria.
+
+El contrato **OpenAPI** describe qué consultas existen y cómo debe ser cada respuesta. Está incluido en el ZIP en `docs/openapi.yaml`. La API permite consultar datos desde el propio ordenador.
+
+## 6. Cómo probarlo
+
+Abre en IntelliJ la carpeta del proyecto que contiene `Tello.cmd`. En la pestaña **Terminal**, comprueba que tienes **JDK 21** con `java -version`.
+
+1. Con acceso a Internet, ejecuta `.\Tello.cmd preparar`. El programa prepara las dos cuentas de demo y los certificados. Guarda cada contraseña con su nombre.
+2. En la primera pestaña, ejecuta `.\Tello.cmd servidor` y espera a que diga **Modo simulación**.
+3. Abre otras dos pestañas. En cada una ejecuta `.\Tello.cmd cliente`. Entra en una como `alumno-a` y en la otra como `alumno-b`.
+4. Repite el cambio de turno de la página 3. En la pestaña de B, con el turno activo, envía `COMMAND:takeoff` y comprueba que aparece `h=50`. Envía `COMMAND:land` y comprueba que vuelve a `h=0`.
+5. Escribe `QUIT` en los dos clientes. Después pulsa **Ctrl+C** en la pestaña del servidor.
+
+Para ejecutar las pruebas automáticas en Windows, usa `.\gradlew.bat check`. El manual completo está en `docs/primer-arranque-windows.md`.
+
+**Qué se comprobó.** Pasaron 14 pruebas de Gradle y el recorrido con tres clientes en Linux. Se probaron el cambio de posición en la cola, la pérdida de telemetría y la desconexión del piloto. Las 22 respuestas HTTP del recorrido cumplieron el contrato OpenAPI. La comunicación con el Tello se probó con un dispositivo emulado. Quedan por validar el ensayo en Windows e IntelliJ y la prueba con el aparato físico.

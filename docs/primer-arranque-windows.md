@@ -1,8 +1,8 @@
 # Tello Mission Control Hub desde cero en Windows
 
-Al terminar tendrás el servidor funcionando, dos clientes que se pasan el turno y un simulador que despega y aterriza. Todo se ejecuta en tu ordenador. Para esta demostración no necesitas un dron físico.
+Vas a usar tres pestañas en el mismo ordenador. La primera mantiene el simulador en marcha. En las otras dos entran A y B. Al final verás cómo A pasa el turno a B y cómo sube y baja la altura en la pantalla.
 
-Sigue los pasos en orden. Cada recuadro indica qué escribir. Escribe el comando y pulsa **Enter**. Cuando el paso indique un mensaje esperado, espera a verlo antes de continuar.
+Copia solo el texto de cada recuadro y pulsa **Intro**. Los mensajes que aparecen entre comillas o en letra de código te ayudan a saber si ya puedes seguir.
 
 ## 1. Instala Java 21 y abre el proyecto
 
@@ -37,7 +37,7 @@ La primera vez puede tardar varios minutos. Cuando te pida contraseñas, elige y
 | `alumno-a` | La contraseña de la primera cuenta. | Al iniciar sesión en el cliente A. |
 | `alumno-b` | La contraseña de la segunda cuenta. | Al iniciar sesión en el cliente B. |
 
-Es normal que no aparezcan letras ni asteriscos al escribirlas. Escribe cada contraseña y pulsa **Enter**. La de los certificados sirve para abrir los archivos que permiten al cliente reconocer a tu servidor. Las otras dos identifican a cada alumno.
+Es normal que no aparezcan letras ni asteriscos al escribirlas. Escribe cada contraseña y pulsa **Enter**. La de los certificados sirve para abrir los archivos que permiten al cliente reconocer a tu servidor. Las otras dos sirven para que A y B entren con su propia cuenta.
 
 **Puedes seguir cuando veas** `Preparación completada.` o `La preparación ya existe.`. Si ya estaba preparada, el programa conserva las contraseñas que elegiste la primera vez. Los archivos de la demo se guardan en la carpeta `.tello-mission-control` de tu usuario de Windows, fuera del proyecto.
 
@@ -86,20 +86,19 @@ Panel Terminal
 
 ## 6. Pásale el turno de un cliente al otro
 
-Haz clic en la pestaña que indica cada fila antes de escribir. Puedes ver líneas de batería y altura entre las respuestas. Sigue buscando el aviso indicado.
+Antes de escribir, mira si estás en la pestaña de A o en la de B. Los mensajes de batería y altura pueden aparecer entre las respuestas de la tabla.
 
 | Paso | Pestaña en la que escribes | Comando | Resultado esperado |
 | --- | --- | --- | --- |
 | 1 | **2 · Cliente A** | `REQUEST_TURN` | A ve `TURN_GRANTED` y `EVENT:TURN_ACTIVE`. A tiene el turno. |
 | 2 | **3 · Cliente B** | `REQUEST_TURN` | B ve `WAITING:1`. B es el primero de la cola. |
-| 3 | **2 · Cliente A** | `COMMAND:battery?` | A ve `RESULT:100`. |
+| 3 | **2 · Cliente A** | `COMMAND:battery?` | A ve `RESULT:100`. Si B pide la misma consulta mientras espera, verá `ERROR:NOT_ACTIVE`. |
 | 4 | **2 · Cliente A** | `RELEASE_TURN` | A ve `TURN_RELEASED`. |
 | 5 | **3 · Cliente B** | Mira la pantalla. | B ve `EVENT:TURN_ACTIVE` sin tener que pedir el turno otra vez. |
 
 El turno dura 60 segundos. Puedes esperar en la cola o mirar los datos sin escribir. Si se mezclan las líneas de telemetría con lo que estás escribiendo, pega el comando completo y pulsa **Intro**. Si aparece de nuevo `PS C:\...>`, vuelve a ejecutar `.\Tello.cmd cliente` en esa pestaña e inicia sesión de nuevo.
 
-**Para comprobar también la espera sin escribir**, repite la prueba con un turno recién concedido. Haz que el segundo cliente pida turno y muestre `WAITING:1`. Deja ambas pestañas abiertas sin escribir. Al cumplirse 60 segundos desde la concesión del primer turno, el segundo cliente debe mostrar `EVENT:TURN_ACTIVE`. El turno pasa por sí solo.
-
+**Si quieres ver qué pasa cuando el turno caduca**, repite la prueba con un turno recién concedido. Haz que el segundo cliente pida turno y muestre `WAITING:1`. Deja ambas pestañas abiertas sin escribir. Al cumplirse 60 segundos desde la concesión del primer turno, el segundo cliente debe mostrar `EVENT:TURN_ACTIVE`. El turno pasa por sí solo.
 
 **Para comprobar la cola con tres clientes**, abre otra pestaña de cliente y entra con una de las cuentas. Con A al mando y B en espera, pide turno en la tercera conexión. Verás `WAITING:2`. Cierra B con `QUIT` y comprueba que la tercera conexión muestra `EVENT:QUEUE_POSITION:1` sin volver a pedir turno.
 

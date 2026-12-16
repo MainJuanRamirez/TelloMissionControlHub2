@@ -1,18 +1,22 @@
 # Guía técnica
 
+Sigue primero una escena de la demo. A y B ven los mismos datos, pero solo A tiene el turno. Si B intenta consultar la batería directamente, el servidor rechaza esa petición. Cuando A cede el turno, el servidor avisa a B y le da permiso para enviar órdenes.
+
+Si quieres probarlo antes de leer el código, empieza por el [manual de Windows](primer-arranque-windows.md).
+
 ## Vocabulario
 
 | Término | Significado |
 | --- | --- |
 | Broker | Servidor intermediario que recibe peticiones de los clientes, decide quién tiene el turno y reparte la telemetría. |
-| Socket | Extremo de comunicación. TCP entrega un flujo de bytes ordenado. UDP envía mensajes independientes. |
+| Socket | Punto por donde un programa envía o recibe datos. TCP mantiene una conexión y entrega los datos en orden. UDP envía mensajes por separado. |
 | Datagrama | Mensaje individual que viaja por UDP. Puede perderse y no presupone una conexión previa. |
-| Proceso hijo | Programa separado que lanza el proceso principal. Tiene su propio identificador (PID) y sus propios recursos. |
-| Shutdown hook | Hilo que registra la JVM para ejecutar limpieza al recibir un cierre normal. |
-| Corrutina | Tarea que puede suspenderse y reanudarse. Las lecturas de los sockets Java siguen siendo bloqueantes y aquí se ejecutan en el grupo de hilos de E/S. |
-| Mutex | Cerrojo que permite a una sola corrutina modificar el estado protegido cada vez. |
+| Proceso hijo | Programa que arranca otro programa. Aquí el servidor arranca el simulador, que tiene su propio número de proceso o PID. |
+| Shutdown hook | Tarea que Java ejecuta al cerrar normalmente. Aquí sirve para apagar también el simulador. |
+| Corrutina | Tarea que puede esperar y continuar después. El servidor usa varias para atender clientes, recibir datos y vigilar los turnos. |
+| Mutex | Bloqueo que deja a una sola tarea revisar o cambiar la cola en cada momento. |
 | FIFO | Orden de atención por llegada a la cola. La primera persona en entrar es la primera en salir. |
-| StateFlow | Flujo que conserva y publica el valor actual. Aquí representa al titular del turno. |
+| StateFlow | Estado que los clientes pueden observar. Aquí sirve para publicar quién tiene el turno y cómo cambia la cola. |
 | SharedFlow | Flujo compartido que permite que varios receptores observen los mismos eventos. Aquí conserva la última muestra. |
 
 ## Componentes
@@ -35,7 +39,7 @@ Cliente A → RELEASE_TURN → broker → TURN_RELEASED
 Cliente B ← EVENT:TURN_ACTIVE ← broker
 ```
 
-El primer cliente ocupa el turno. Si otro lo solicita mientras está ocupado, el gestor lo añade al final de la cola. El Mutex protege la comprobación y el cambio en la misma operación para evitar que dos peticiones vean un turno libre a la vez. Al liberar, desconectar o caducar el titular, sale el primero de la cola. StateFlow permite que el manejador del nuevo titular detecte cuándo pasa a ser el activo. El titular también puede recibir su evento al obtener el turno directamente. Los eventos y las respuestas pueden intercalarse, incluso cuando una última muestra coincide con el cierre. `PING` devuelve `PONG` y `QUIT` devuelve `BYE` y cierra la conexión. Después de identificarse, un cliente puede mirar la telemetría o esperar en la cola sin escribir. El turno conserva su límite de 60 segundos.
+El primer cliente que lo pide obtiene el turno si está libre y hay datos recientes del dron. Si otro lo solicita mientras está ocupado, el gestor lo añade al final de la cola. El Mutex protege la comprobación y el cambio en la misma operación para evitar que dos peticiones vean un turno libre a la vez. Cuando el titular cede el turno o se agota su tiempo, el servidor avisa a la primera persona de la cola. Si pierde la conexión mientras el dron podría estar en el aire, el servidor pide aterrizar y espera la confirmación antes de dar otro turno. El servidor usa StateFlow para avisar al nuevo titular y para que quien espera reciba su nueva posición si cambia. El titular también puede recibir su evento al obtener el turno directamente. Los eventos y las respuestas pueden intercalarse, incluso cuando una última muestra coincide con el cierre. `PING` devuelve `PONG` y `QUIT` devuelve `BYE` y cierra la conexión. Después de identificarse, un cliente puede mirar la telemetría o esperar en la cola sin escribir. El turno conserva su límite de 60 segundos.
 
 ## Recorrido de la telemetría
 
@@ -43,11 +47,11 @@ El primer cliente ocupa el turno. Si otro lo solicita mientras está ocupado, el
 Datagrama UDP → receptor :8890 → muestra Kotlin → SharedFlow → manejador TCP → cliente
 ```
 
-La entrada `bat:85;h:0;` representa un 85 % de batería y una altura de 0 cm. El receptor lee solo los bytes del datagrama y comprueba que batería y altura sean enteros y que la batería esté entre 0 y 100. El cliente recibe `EVENT:TELEMETRY;bat=85;h=0`. SharedFlow conserva la última muestra para clientes nuevos. Si un suscriptor se retrasa, puede saltarse muestras antiguas, porque interesa el estado reciente. El watchdog muestra cuándo aún no ha recibido una muestra, cuándo hay telemetría activa y cuándo han pasado cinco segundos sin datos. La marca de tiempo usa un reloj monotónico para medir duraciones aunque cambie la hora del sistema.
+La entrada `bat:85;h:0;` representa un 85 % de batería y una altura de 0 cm. El receptor comprueba que los datos tengan sentido. La batería, por ejemplo, debe estar entre 0 y 100. El cliente recibe `EVENT:TELEMETRY;bat=85;h=0`. SharedFlow conserva la última muestra para clientes nuevos. Si un suscriptor se retrasa, puede saltarse muestras antiguas, porque interesa el estado reciente. El watchdog muestra cuándo aún no ha recibido una muestra, cuándo hay telemetría activa y cuándo han pasado cinco segundos sin datos. La marca de tiempo usa un reloj monotónico para medir duraciones aunque cambie la hora del sistema.
 
 En [DronUDP](https://github.com/osorcom/DronUDP/blob/daffd88eb42145ea985ca5283fb19e661a29f564/src/main/kotlin/cat/inslaferreria/TelloClient.kt) se observó el patrón de enviar un datagrama y limitar la espera de la respuesta con `soTimeout`. En este proyecto la detección usa ese patrón; el receptor de telemetría usa su espera corta para volver a comprobar la cancelación.
 
-Para la memoria de 5–8 páginas, resumid esta guía en arquitectura, protocolos, decisiones sobre concurrencia y seguridad, instalación y evidencias. Incluid el contrato OpenAPI en la sección de protocolos.
+La [memoria técnica](memoria-tecnica.md) reúne la arquitectura, los protocolos, las decisiones de diseño y lo que se ha comprobado.
 
 ## Arranque y cierre del hito simulado
 
@@ -94,7 +98,7 @@ El [contrato OpenAPI](openapi.yaml) define qué solicita el cliente y cómo resp
 | Consulta | Respuesta y origen |
 | --- | --- |
 | `/api/v1/queue` | `pilot` identifica al titular y vale `null` si el turno está libre. `waiting` es la cola FIFO, con el próximo titular primero. `TurnManager.snapshot()` lee ambos campos bajo el mismo Mutex, para que correspondan al mismo instante. |
-| `/api/v1/history` | `entries` empieza vacío y contiene las órdenes ejecutadas de la más antigua a la más reciente. Cada registro contiene identificador de ejecución, identificador de cliente, orden y hora UTC. `CommandHistory` solo registra consultas al simulador con respuesta correcta y conserva las entradas en memoria. |
+| `/api/v1/history` | `entries` empieza vacío y contiene las órdenes ejecutadas de la más antigua a la más reciente. Cada registro contiene identificador de ejecución, identificador de cliente, orden y hora UTC. `CommandHistory` guarda en memoria las órdenes confirmadas, incluidas las del vigilante. |
 | `/api/v1/telemetry` | `status` vale `waiting`, `active` o `stale`. Antes de recibir datos, `sample` vale `null`. Al caducar la muestra se sigue devolviendo con su fecha original. La hora UTC permite situar una muestra; el reloj monotónico del watchdog mide su antigüedad. |
 
 La batería se expresa en porcentaje y la altura en centímetros. El contrato fija temperaturas en grados Celsius y velocidad por ejes en metros por segundo. El simulador actual publica batería y altura, de modo que temperatura y velocidad aparecen como `null` cuando faltan. Si el Tello envía temperaturas y velocidades por eje, el receptor las añade y convierte la velocidad a metros por segundo. Este mapeo se comprobó con mensajes de prueba.
@@ -106,7 +110,7 @@ Una consulta sin datos devuelve HTTP 200 con la lista vacía o con el estado `wa
 
 El cliente que tiene el turno puede pedir `COMMAND:battery?` o `COMMAND:height?` en modo simulado. El [manejador TCP](../src/main/kotlin/server/ClientHandler.kt) entrega la consulta a [FlightCommands](../src/main/kotlin/server/FlightCommands.kt), que revisa el titular y usa [DroneConnection](../src/main/kotlin/drone/DroneConnection.kt) para intercambiar el datagrama con el simulador local. Si hay una respuesta correcta, el [historial](../src/main/kotlin/server/CommandHistory.kt) guarda la ejecución y TCP devuelve `RESULT:…`. El cliente en espera recibe `ERROR:NOT_ACTIVE`. En modo automático, si se detecta el Tello, las consultas se envían a su IP fija. El modo simulado conserva su ruta local.
 
-El Mutex del turno cubre la comprobación del titular y el intercambio UDP de lectura. Esto impide ceder el turno mientras esa consulta está en curso. Si el simulador no responde, la espera de hasta dos segundos también puede retrasar otras operaciones sobre la cola. El historial usa su propio monitor para copiar las entradas de forma coherente al atender una petición HTTP.
+El Mutex del turno cubre la comprobación del titular y el intercambio UDP de lectura. Esto impide ceder el turno mientras esa consulta está en curso. Si el dispositivo tarda en responder, esa espera puede retrasar otras operaciones sobre la cola. El historial usa su propio monitor para copiar las entradas de forma coherente al atender una petición HTTP.
 
 [BrokerHttpApi](../src/main/kotlin/server/BrokerHttpApi.kt) arranca y se cierra con el broker. Convierte las instantáneas de la cola, el historial y la telemetría a JSON con kotlinx.serialization. El receptor conserva en una sola instantánea la muestra y su hora UTC para que la respuesta no pueda asociar datos de un datagrama con la marca de otro.
 
@@ -133,7 +137,7 @@ bash ./gradlew check installDist
 python3 scripts/prueba-simulacion.py
 ```
 
-El script crea sus propias cuentas y certificados temporales, abre el broker y dos clientes, comprueba los avisos y pausa el simulador para verificar el aviso de telemetría caducada. También verifica que se respeta el turno y que desaparece el proceso hijo al cerrar. Esta comprobación usa señales de Linux y no es un requisito para la demo de Windows.
+El script crea cuentas y certificados temporales y comprueba el recorrido con tres clientes. Verifica los turnos, los cambios de posición, el aterrizaje tras perder la señal o al piloto y el cierre del simulador. La pausa del simulador usa señales de Linux. En Windows puedes seguir los pasos del manual para hacer la demo.
 
 
 ### Consultas con permiso de turno
@@ -166,4 +170,4 @@ Usa primero el [manual de la demo](primer-arranque-windows.md) para confirmar qu
 3. Comprueba un despegue y un aterrizaje manuales únicamente en una sesión supervisada. La prueba automática de pérdida de señal se puede demostrar con el simulador. Cortar por completo la conexión física también puede impedir que llegue la orden de aterrizaje. El programa reintenta y mantiene la cola bloqueada mientras no pueda confirmarlo.
 4. Si el Tello acepta el aterrizaje de seguridad, el servidor espera una lectura a altura cero posterior a la respuesta `ok`. Si no llega, conserva la pausa. El comportamiento de ese dato y los tiempos de respuesta deben confirmarse en el equipo del aula. Cierra el servidor después de comprobar que el dron está en el suelo.
 
-El botón de inicio para la presentación sigue siendo `.\Tello.cmd servidor`. Ese comando siempre arranca el simulador.
+Para arrancar el simulador en la presentación, usa `.\Tello.cmd servidor`. Ese comando siempre arranca el simulador.
