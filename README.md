@@ -78,7 +78,7 @@ Haz clic en la pestaña indicada antes de escribir cada comando. Los avisos de b
 | 3 | Pestaña 2, cliente A | `COMMAND:battery?` | Aparece `RESULT:100`. A puede consultar la batería. |
 | 4 | Pestaña 2, cliente A | `RELEASE_TURN` | A ve `TURN_RELEASED` y, al volver a mirar la pestaña 3, B ve `EVENT:TURN_ACTIVE`. |
 
-Si quieres ver el despegue, **en la pestaña del cliente que tiene el turno** escribe `COMMAND:takeoff`. Verás `RESULT:ok` y la altura del simulador subirá a 50 cm. Escribe `COMMAND:land` para volver a 0 cm.
+Si quieres ver el vuelo, **en la pestaña del cliente que tiene el turno** escribe `COMMAND:takeoff`. Verás `RESULT:ok` y la altura subirá a 50 cm. Escribe `COMMAND:forward 30` para avanzar 30 cm y `COMMAND:cw 90` para girar 90 grados a la derecha. La pestaña del servidor muestra la posición y el rumbo. Escribe `COMMAND:land` para volver a 0 cm.
 
 El turno dura 60 segundos desde que se concede. Si un cliente pasa 30 segundos sin enviar nada, el servidor cierra su conexión. Puedes escribir `PING` en la pestaña de ese cliente para mantenerla abierta. Verás `PONG`. Si ya se desconectó, ejecuta allí otra vez `.\Tello.cmd cliente`.
 

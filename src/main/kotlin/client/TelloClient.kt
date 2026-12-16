@@ -1,6 +1,8 @@
 // Lee comandos del teclado y muestra las respuestas y avisos que llegan del broker.
 package client
 
+import drone.FlightOrder
+
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -76,20 +78,17 @@ fun main() {
                             val command = console.readLine()?.trim() ?: "QUIT"
                             if (command.isEmpty()) continue
 
-                            // when compara el comando con los casos de abajo. Si pide consultar o mover
-                            // el simulador, añade al mensaje el código del turno que recibió el cliente.
-                            val outgoing = when (command) {
-                                "COMMAND:battery?", "COMMAND:height?", "COMMAND:takeoff", "COMMAND:land" -> {
-                                    val token = turnToken.get()
-                                    if (token == null) command else "$command;TOKEN:$token"
-                                }
-                                // Al liberar el turno borramos nuestra copia local. El servidor comprueba de nuevo quién tiene permiso,
-                                // así que una copia antigua tampoco serviría si alguien intenta enviarla manualmente.
-                                "RELEASE_TURN" -> {
-                                    turnToken.set(null)
-                                    command
-                                }
-                                else -> command
+                            // Si la orden se reconoce, adjuntamos el permiso al comando completo,
+                            // incluido el número de centímetros o grados que escribió el usuario.
+                            val outgoing = if (
+                                command.startsWith("COMMAND:") &&
+                                FlightOrder.parse(command.removePrefix("COMMAND:")) != null
+                            ) {
+                                val token = turnToken.get()
+                                if (token == null) command else "$command;TOKEN:$token"
+                            } else {
+                                if (command == "RELEASE_TURN") turnToken.set(null)
+                                command
                             }
                             writer.write(outgoing)
                             writer.newLine()

@@ -1,6 +1,7 @@
 // Recuerda si el dron puede estar en el aire. Si se pierde la señal, comprueba el aterrizaje antes de devolver el turno.
 package server
 
+import drone.FlightOrder
 import java.io.IOException
 
 /**
@@ -49,18 +50,16 @@ class FlightSession(
     // Aquí llegan comandos que ya superaron la comprobación del turno.
     // Si el simulador confirma el comando, guardamos un registro con el nombre de quien lo envió.
     fun execute(userId: String, command: String): String {
-        // Si se pierde la respuesta de despegue, el dispositivo podría haber ejecutado la orden.
-        if (command == "takeoff") mayBeAirborne = true
+        // Si se pierde la respuesta, el dron podría haber despegado o recibido un movimiento.
+        val order = checkNotNull(FlightOrder.parse(command))
+        if (command == "takeoff" || order.isMovement) mayBeAirborne = true
         // exchange devuelve texto si hubo respuesta y null cuando se perdió la comunicación.
         // En ese caso ?: corta este método con un mensaje de error y no escribe un éxito en el historial.
         val error = if (physical) "ERROR:DRONE_COMMAND" else "ERROR:SIMULATOR_QUERY"
         val response = exchange(command) ?: return error
         if (response.isEmpty() || response.startsWith("error", ignoreCase = true)) return error
-        if (command == "land") {
-            if (response != "ok") return error
-            mayBeAirborne = false
-        }
-        if (command == "takeoff" && response != "ok") return error
+        if (order.needsAcknowledgement && response != "ok") return error
+        if (command == "land") mayBeAirborne = false
 
         history.record(userId, command)
         return "RESULT:$response"

@@ -2,6 +2,7 @@
 package server
 
 import drone.DroneConnection
+import drone.FlightOrder
 import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import javax.net.ssl.SSLContext
@@ -43,7 +44,7 @@ class BrokerServer(
                 // El Tello físico necesita más tiempo para responder mientras despega o aterriza.
                 val timeout = when {
                     simulated -> 300
-                    command == "takeoff" || command == "land" -> 8_000
+                    FlightOrder.parse(command)?.needsAcknowledgement == true -> 8_000
                     else -> 2_000
                 }
                 DroneConnection(host = droneHost, responseTimeoutMillis = timeout).use {

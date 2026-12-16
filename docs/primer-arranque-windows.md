@@ -105,6 +105,10 @@ El turno dura 60 segundos. El servidor cierra un cliente si pasa 30 segundos sin
 
 Si el turno ya caducó cuando llegas a este paso, pídelo otra vez con `REQUEST_TURN` y espera `EVENT:TURN_ACTIVE` antes de escribir el comando de despegue.
 
+### Prueba un movimiento mientras está en el aire
+
+En la pestaña de quien tiene el turno, después de ver `h=50` y antes de aterrizar, escribe `COMMAND:forward 30`. Debe responder `RESULT:ok`. Después escribe `COMMAND:cw 90`. En la pestaña del **servidor**, busca `Posición simulada` para ver la posición y el giro. Cambia de nuevo a la pestaña del cliente para aterrizar con `COMMAND:land`.
+
 ### Ver lo que guarda el servidor
 
 Con el servidor todavía abierto, pulsa **+** para abrir una **cuarta pestaña**. Déjala en PowerShell y copia estos comandos uno por uno. Cada uno muestra una parte distinta de la demo.

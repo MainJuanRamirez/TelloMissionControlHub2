@@ -2,6 +2,7 @@
 package server
 
 import drone.DroneConnection
+import drone.FlightOrder
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -43,7 +44,7 @@ class TelloModeTest {
             val commandsReceived = mutableListOf<String>()
             val responder = thread(isDaemon = true) {
                 try {
-                    repeat(2) {
+                    repeat(3) {
                         val packet = DatagramPacket(ByteArray(64), 64)
                         emulated.receive(packet)
                         commandsReceived.add(String(packet.data, 0, packet.length, Charsets.UTF_8))
@@ -65,6 +66,8 @@ class TelloModeTest {
             val takeoff = "takeoff;TOKEN:" + grant.token
             assertEquals("ERROR:NOT_ACTIVE", commands.execute("Luis", takeoff))
             assertEquals("RESULT:ok", commands.execute("Ana", takeoff))
+            assertEquals("ERROR:UNKNOWN_COMMAND", commands.execute("Ana", "forward 501;TOKEN:" + grant.token))
+            assertEquals("RESULT:ok", commands.execute("Ana", "forward 30;TOKEN:" + grant.token))
 
             state = TelemetrySnapshot(TelemetryStatus.STALE, TelemetrySample(91, 52), Instant.EPOCH, 0)
             clock = TimeUnit.SECONDS.toNanos(5)
@@ -85,8 +88,18 @@ class TelloModeTest {
             assertTrue(recovered.token != grant.token)
             assertEquals("ERROR:INVALID_TOKEN", commands.execute("Ana", takeoff))
             responder.join(2_500)
-            assertEquals(listOf("takeoff", "land"), commandsReceived)
-            assertEquals(listOf("Ana", "watchdog"), history.snapshot().map(ExecutedCommand::clientId))
+            assertEquals(listOf("takeoff", "forward 30", "land"), commandsReceived)
+            assertEquals(listOf("Ana", "Ana", "watchdog"), history.snapshot().map(ExecutedCommand::clientId))
         }
     }
+    @Test
+    fun validaLosLimitesDeDesplazamientoYGiro() {
+        for (command in listOf("forward 20", "right 500", "cw 1", "ccw 3600", "up 30", "down 30")) {
+            assertEquals(command, FlightOrder.parse(command)?.wireText())
+        }
+        for (command in listOf("forward 19", "left 501", "cw 0", "ccw 3601", "up -20", "right 20;land")) {
+            assertNull(FlightOrder.parse(command))
+        }
+    }
+
 }
