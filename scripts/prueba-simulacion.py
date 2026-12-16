@@ -141,6 +141,11 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
     titular.enviar("COMMAND:takeoff")
     titular.esperar("RESULT:ok")
     titular.esperar("EVENT:TELEMETRY;bat=100;h=50")
+    # Avanza, gira a la derecha y vuelve a avanzar. El segundo avance cambia de eje.
+    for numero, orden in enumerate(("forward 30", "cw 90", "forward 20"), start=2):
+        titular.enviar("COMMAND:" + orden)
+        titular.esperar("RESULT:ok", cantidad=numero)
+    broker.esperar(r"\[SIMULADOR\] Posición simulada: x=30 cm, y=20 cm, altura=50 cm, rumbo=90°")
     # Guardamos la última altura antes de la pausa. Después podremos distinguir una lectura vieja de la nueva lectura a cero.
     muestra_activa = consultar("telemetry")
     assert muestra_activa["status"] == "active" and muestra_activa["sample"]["heightCm"] == 50
@@ -153,7 +158,10 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
         titular.esperar("EVENT:TURN_REVOKED", cantidad=2)
         assert consultar("queue") == {"pilot": None, "waiting": [identificador_titular]}
         historial_anterior = consultar("history")
-        titular.enviar("COMMAND:battery?")
+        assert [entrada["command"] for entrada in historial_anterior["entries"]][-4:] == [
+            "takeoff", "forward 30", "cw 90", "forward 20"
+        ]
+        titular.enviar("COMMAND:forward 30")
         titular.esperar("ERROR:TELEMETRY_UNAVAILABLE")
         otro_cliente.enviar("REQUEST_TURN")
         otro_cliente.esperar("WAITING:2")
@@ -331,10 +339,12 @@ def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
         usuario_b.esperar("WAITING:1")
         cola = consultar("queue")
         assert cola["pilot"] and len(cola["waiting"]) == 1
-        usuario_b.enviar("COMMAND:battery?")
+        usuario_b.enviar("COMMAND:forward 30")
         usuario_b.esperar("ERROR:NOT_ACTIVE")
         assert consultar("history") == {"entries": []}
-        usuario_a.enviar("COMMAND:battery?;TOKEN:00000000-0000-0000-0000-000000000000")
+        usuario_a.enviar("COMMAND:forward 19")
+        usuario_a.esperar("ERROR:UNKNOWN_COMMAND")
+        usuario_a.enviar("COMMAND:forward 30;TOKEN:00000000-0000-0000-0000-000000000000")
         usuario_a.esperar("ERROR:INVALID_TOKEN")
         assert consultar("history") == {"entries": []}
         usuario_a.enviar("COMMAND:battery?")

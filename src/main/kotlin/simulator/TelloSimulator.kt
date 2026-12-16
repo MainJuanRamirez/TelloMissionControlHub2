@@ -1,11 +1,15 @@
-// Imita un Tello local: mantiene una altura simulada y la comunica cada segundo.
+// Imita un Tello local: guarda una posición simulada y comunica su altura cada segundo.
 package simulator
 
+import drone.FlightOrder
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * El estado de vuelo se representa con una altura. takeoff la pone a 50 cm y land a cero.
@@ -19,7 +23,7 @@ fun main() {
     val telemetryInterval = TimeUnit.SECONDS.toNanos(1)
     // El vuelo de la demo se representa con este número. Empieza en el suelo.
     // La orden de despegue pone 50, la de aterrizaje vuelve a poner cero.
-    var heightCm = 0
+    val flight = SimulatedPosition()
 
     DatagramSocket(8889, address).use { socket ->
         // Si no llegan consultas, volvemos pronto al bucle para enviar la siguiente muestra.
@@ -40,7 +44,7 @@ fun main() {
             if (now - lastTelemetryAt >= telemetryInterval) {
                 // Convertimos la lectura actual en un texto como bat:100;h:50;.
                 // Luego lo enviamos al servidor aunque ningún cliente haya pedido medir la altura.
-                val telemetryBytes = "bat:100;h:$heightCm;".toByteArray(Charsets.UTF_8)
+                val telemetryBytes = "bat:100;h:${flight.heightCm};".toByteArray(Charsets.UTF_8)
                 val telemetryPacket = DatagramPacket(
                     telemetryBytes,
                     telemetryBytes.size,
@@ -70,21 +74,11 @@ fun main() {
 
             println("Comando recibido: $command")
 
-            // Despegar y aterrizar solo cambian la altura guardada en este programa.
-            val response = when (command) {
-                "command" -> "ok"
-                "battery?" -> "100"
-                "height?" -> "${heightCm}cm"
-                "takeoff" -> {
-                    heightCm = 50
-                    "ok"
-                }
-                "land" -> {
-                    // Es seguro repetir la orden aunque el simulador ya esté en el suelo.
-                    heightCm = 0
-                    "ok"
-                }
-                else -> "error"
+            val response = if (command == "command") {
+                "ok"
+            } else {
+                val order = FlightOrder.parse(command)
+                if (order == null) "error" else flight.execute(order)
             }
 
             val responseBytes = response.toByteArray(Charsets.UTF_8)
@@ -98,5 +92,57 @@ fun main() {
 
             socket.send(responsePacket)
         }
+    }
+}
+
+/**
+ * Guarda el vuelo de la demo. La posición empieza en el suelo y el rumbo inicial es cero.
+ * El registro muestra la posición tras cada movimiento, aunque la telemetría básica solo
+ * envía batería y altura a los clientes.
+ */
+private class SimulatedPosition {
+    var heightCm = 0
+        private set
+    private var xCm = 0.0
+    private var yCm = 0.0
+    private var heading = 0
+
+    fun execute(order: FlightOrder): String {
+        when (order.name) {
+            "battery?" -> return "100"
+            "height?" -> return "${heightCm}cm"
+            "takeoff" -> heightCm = 50
+            "land" -> heightCm = 0
+            else -> if (heightCm == 0 || !move(order)) return "error"
+        }
+        println("Posición simulada: x=${xCm.roundToInt()} cm, y=${yCm.roundToInt()} cm, altura=$heightCm cm, rumbo=$heading°")
+        return "ok"
+    }
+
+    private fun move(order: FlightOrder): Boolean {
+        val amount = checkNotNull(order.amount)
+        when (order.name) {
+            "cw" -> heading = (heading + amount).mod(360)
+            "ccw" -> heading = (heading - amount).mod(360)
+            "up" -> heightCm += amount
+            "down" -> {
+                if (amount >= heightCm) return false
+                heightCm -= amount
+            }
+            else -> {
+                // Avanzar toma como referencia hacia dónde mira el dron, no la pantalla.
+                val angle = when (order.name) {
+                    "forward" -> heading
+                    "back" -> heading + 180
+                    "left" -> heading - 90
+                    "right" -> heading + 90
+                    else -> return false
+                }
+                val radians = Math.toRadians(angle.toDouble())
+                xCm += cos(radians) * amount
+                yCm += sin(radians) * amount
+            }
+        }
+        return true
     }
 }
