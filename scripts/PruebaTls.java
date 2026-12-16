@@ -1,4 +1,4 @@
-// Arranca dos extremos TLS locales para comprobar cuándo se acepta el certificado.
+// Abro una conexión local para comprobar cuándo Java acepta un certificado.
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.net.InetAddress;
@@ -29,8 +29,7 @@ class PruebaTls {
         return almacen;
     }
 
-    // Abrimos un servidor temporal y un cliente que intenta entrar.
-    // El servidor espera un byte para comprobar que la conexión válida también permite enviar datos.
+    // Envío un byte para confirmar que puedo usar la conexión que se acaba de abrir.
     static void comprobar(SSLContext servidor, SSLContext cliente, String nombre,
                           boolean debeConectar) throws Exception {
         try (var ejecutor = Executors.newSingleThreadExecutor();
@@ -70,7 +69,6 @@ class PruebaTls {
         }
     }
 
-    // El programa recibe la carpeta de certificados y prueba un cliente permitido y dos rechazos.
     public static void main(String[] args) throws Exception {
         var ruta = Path.of(args[0]);
         var identidades = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
@@ -82,7 +80,7 @@ class PruebaTls {
         var cliente = SSLContext.getInstance("TLS");
         cliente.init(null, confianza.getTrustManagers(), null);
 
-        // El primer caso funciona. Los otros cambian uno de los requisitos de confianza para ver cuándo Java rechaza la conexión.
+        // Primero pruebo el certificado válido y después cambio una condición en cada intento.
         comprobar(servidor, cliente, "127.0.0.1", true);
         comprobar(servidor, cliente, "otro.example", false);
         comprobar(servidor, SSLContext.getDefault(), "127.0.0.1", false);

@@ -1,7 +1,7 @@
-// Prueba mensajes del Tello con un equipo emulado en la red local, sin mover un aparato físico.
 package server
 
 import drone.DroneConnection
+import drone.FlightOrder
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -16,7 +16,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
-/** Usa UDP local para comprobar las órdenes y simula lecturas del equipo. No necesita hardware. */
+// Imito un Tello en la red local para probar las lecturas y órdenes sin usar el dron físico.
 class TelloModeTest {
     @Test
     fun traduceLosDatosDelTelloYDescartaUnaLecturaInvalida() {
@@ -43,7 +43,7 @@ class TelloModeTest {
             val commandsReceived = mutableListOf<String>()
             val responder = thread(isDaemon = true) {
                 try {
-                    repeat(2) {
+                    repeat(3) {
                         val packet = DatagramPacket(ByteArray(64), 64)
                         emulated.receive(packet)
                         commandsReceived.add(String(packet.data, 0, packet.length, Charsets.UTF_8))
@@ -51,7 +51,6 @@ class TelloModeTest {
                         emulated.send(DatagramPacket(response, response.size, packet.socketAddress))
                     }
                 } catch (_: SocketTimeoutException) {
-                    // La comprobación de la lista indica qué orden no llegó.
                 }
             }
             val flight = FlightSession(history, physical = true, nowNanos = { clock }) { command ->
@@ -65,6 +64,8 @@ class TelloModeTest {
             val takeoff = "takeoff;TOKEN:" + grant.token
             assertEquals("ERROR:NOT_ACTIVE", commands.execute("Luis", takeoff))
             assertEquals("RESULT:ok", commands.execute("Ana", takeoff))
+            assertEquals("ERROR:UNKNOWN_COMMAND", commands.execute("Ana", "forward 501;TOKEN:" + grant.token))
+            assertEquals("RESULT:ok", commands.execute("Ana", "forward 30;TOKEN:" + grant.token))
 
             state = TelemetrySnapshot(TelemetryStatus.STALE, TelemetrySample(91, 52), Instant.EPOCH, 0)
             clock = TimeUnit.SECONDS.toNanos(5)
@@ -72,8 +73,8 @@ class TelloModeTest {
             assertNull(manager.activeTurn.value)
             assertEquals("ERROR:TELEMETRY_UNAVAILABLE", commands.execute("Ana", takeoff))
 
-            // Incluso un cero previo a la confirmación no permite conceder otro turno.
             state = sample(0, clock - 1)
+            // Compruebo que una lectura a cero anterior al «ok» no basta para devolver el turno.
             assertFalse(flight.isAvailable(state))
             state = sample(52, clock + 1)
             assertFalse(flight.isAvailable(state))
@@ -85,8 +86,18 @@ class TelloModeTest {
             assertTrue(recovered.token != grant.token)
             assertEquals("ERROR:INVALID_TOKEN", commands.execute("Ana", takeoff))
             responder.join(2_500)
-            assertEquals(listOf("takeoff", "land"), commandsReceived)
-            assertEquals(listOf("Ana", "watchdog"), history.snapshot().map(ExecutedCommand::clientId))
+            assertEquals(listOf("takeoff", "forward 30", "land"), commandsReceived)
+            assertEquals(listOf("Ana", "Ana", "watchdog"), history.snapshot().map(ExecutedCommand::clientId))
         }
     }
+    @Test
+    fun validaLosLimitesDeDesplazamientoYGiro() {
+        for (command in listOf("forward 20", "right 500", "cw 1", "ccw 3600", "up 30", "down 30")) {
+            assertEquals(command, FlightOrder.parse(command)?.wireText())
+        }
+        for (command in listOf("forward 19", "left 501", "cw 0", "ccw 3601", "up -20", "right 20;land")) {
+            assertNull(FlightOrder.parse(command))
+        }
+    }
+
 }

@@ -1,4 +1,3 @@
-// Define cómo se compila el proyecto y qué archivos arrancan el broker y el cliente.
 plugins {
     application
     kotlin("jvm") version "2.4.20"
@@ -11,7 +10,6 @@ repositories {
     mavenCentral()
 }
 
-// Las corrutinas permiten atender varias tareas. La biblioteca JSON prepara mensajes y respuestas.
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
@@ -19,7 +17,7 @@ dependencies {
 }
 
 kotlin {
-    // Con esto se usa Java 21 para compilar, aunque el equipo tenga instaladas otras versiones.
+    // Compilo con Java 21 para que la demo use la misma versión en todos los equipos.
     jvmToolchain(21)
 }
 
@@ -31,7 +29,7 @@ application {
     mainClass.set("server.MainKt")
 }
 
-// Este comando abre solo el cliente y le conecta la entrada del teclado de esta terminal.
+// Conecto el teclado de esta terminal al cliente para poder iniciar sesión y enviar órdenes.
 tasks.register<JavaExec>("runClient") {
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("client.TelloClientKt")

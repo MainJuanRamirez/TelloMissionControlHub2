@@ -8,7 +8,7 @@ Sigue los pasos en orden. Cada recuadro indica qué escribir. Escribe el comando
 
 1. Si aún no tienes IntelliJ IDEA, instálalo desde la [página de IntelliJ IDEA](https://www.jetbrains.com/idea/download/).
 2. Si aún no tienes Java 21, descarga el **JDK 21** para Windows desde [Eclipse Adoptium](https://adoptium.net/temurin/releases/?version=21). Elige **JDK** y el instalador para Windows. Si el instalador ofrece **Add to PATH** y **Set JAVA_HOME**, actívalas. Cierra y vuelve a abrir IntelliJ si estaba abierto al instalar Java.
-3. Si no tienes el proyecto, abre la [rama en GitHub](https://github.com/MainJuanRamirez/TelloMissionControlHub2/tree/feature/arranque-simulado). Comprueba que el selector de ramas dice `feature/arranque-simulado`. Pulsa **Code → Download ZIP** y extrae el ZIP en una carpeta que recuerdes, por ejemplo, **Documentos**. Si ya tienes el proyecto en IntelliJ, cambia a esa rama y actualiza tu copia.
+3. Si no tienes el proyecto, abre la [rama en GitHub](https://github.com/MainJuanRamirez/TelloMissionControlHub2/tree/develop). Comprueba que el selector de ramas dice `develop`. Pulsa **Code → Download ZIP** y extrae el ZIP en una carpeta que recuerdes, por ejemplo, **Documentos**. Si ya tienes el proyecto en IntelliJ, cambia a esa rama y actualiza tu copia.
 4. En IntelliJ pulsa **File → Open**. Selecciona la carpeta extraída que contiene `Tello.cmd` y `README.md`. Si aparece una pregunta de confianza, revisa que sea el proyecto que acabas de descargar y acepta abrirlo.
 5. Pulsa **View → Tool Windows → Terminal**. Este panel suele aparecer en la parte inferior de IntelliJ. Si muestra Git Bash, escribe `powershell` y pulsa **Enter** para usar PowerShell.
 
@@ -96,7 +96,9 @@ Haz clic en la pestaña que indica cada fila antes de escribir. Puedes ver líne
 | 4 | **2 · Cliente A** | `RELEASE_TURN` | A ve `TURN_RELEASED`. |
 | 5 | **3 · Cliente B** | Mira la pantalla. | B ve `EVENT:TURN_ACTIVE` sin tener que pedir el turno otra vez. |
 
-El turno dura 60 segundos. El servidor cierra un cliente si pasa 30 segundos sin enviar nada. Si te detienes a leer, escribe `PING` en cada pestaña de cliente antes de que pasen 30 segundos. Debe responder `PONG`. Si un cliente ya salió, vuelve a ejecutar `.\Tello.cmd cliente` en su pestaña y repite el paso de inicio de sesión.
+El turno dura 60 segundos. Puedes esperar en la cola o mirar los datos sin escribir. Si se mezclan las líneas de telemetría con lo que estás escribiendo, pega el comando completo y pulsa **Intro**. Si aparece de nuevo `PS C:\...>`, vuelve a ejecutar `.\Tello.cmd cliente` en esa pestaña e inicia sesión de nuevo.
+
+**Para comprobar también la espera sin escribir**, repite la prueba con un turno recién concedido. Haz que el segundo cliente pida turno y muestre `WAITING:1`. Deja ambas pestañas abiertas sin escribir. Al cumplirse 60 segundos desde la concesión del primer turno, el segundo cliente debe mostrar `EVENT:TURN_ACTIVE`. El turno pasa por sí solo.
 
 ## 7. Despega y aterriza el simulador
 
@@ -104,6 +106,10 @@ El turno dura 60 segundos. El servidor cierra un cliente si pasa 30 segundos sin
 2. En la **misma pestaña**, escribe `COMMAND:land`. Espera `RESULT:ok` y una línea que termine en `h=0`. El simulador está en el suelo.
 
 Si el turno ya caducó cuando llegas a este paso, pídelo otra vez con `REQUEST_TURN` y espera `EVENT:TURN_ACTIVE` antes de escribir el comando de despegue.
+
+### Prueba un movimiento mientras está en el aire
+
+En la pestaña de quien tiene el turno, después de ver `h=50` y antes de aterrizar, escribe `COMMAND:forward 30`. Debe responder `RESULT:ok`. Después escribe `COMMAND:cw 90`. En la pestaña del **servidor**, busca `Posición simulada` para ver la posición y el giro. Cambia de nuevo a la pestaña del cliente para aterrizar con `COMMAND:land`.
 
 ### Ver lo que guarda el servidor
 

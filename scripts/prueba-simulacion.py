@@ -20,7 +20,7 @@ from urllib.request import urlopen
 
 
 class Consola:
-    # Leemos la salida de cada programa en paralelo para poder esperar un mensaje concreto.
+    # Leo la salida en paralelo para poder esperar un mensaje concreto.
     def __init__(self, argumentos, nombre, entorno):
         self.nombre = nombre
         self.proceso = subprocess.Popen(
@@ -83,7 +83,7 @@ def comprobar_fin_del_hijo(pid):
 
 
 def comprobar_puerto_ocupado(lanzador, entorno):
-    # Ocupamos el puerto a propósito para comprobar que el simulador también se cierra al fallar.
+    # Ocupo el puerto para probar que el simulador también se cierra si falla el arranque.
     with socket.socket() as reserva:
         reserva.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         reserva.bind(("127.0.0.1", 5000))
@@ -100,30 +100,14 @@ def comprobar_puerto_ocupado(lanzador, entorno):
 
 
 def comprobar_caducidad(titular, siguiente, solicitud):
-    # Deja pasar los 60 segundos reales del turno y espera el aviso en el otro cliente.
-    # Así comprobamos que el servidor hace el cambio aunque nadie haya escrito RELEASE_TURN.
-    limite = solicitud + 70
-    while monotonic() < limite:
-        # El tiempo de inactividad TCP es de 30 s. PING conserva ambas conexiones
-        # durante la prueba y no renueva el turno.
-        titular.enviar("PING")
-        siguiente.enviar("PING")
-        try:
-            siguiente.esperar(
-                "EVENT:TURN_ACTIVE", cantidad=2, timeout=min(10, max(0, limite - monotonic()))
-            )
-        except TimeoutError:
-            continue
-
-        transcurrido = monotonic() - solicitud
-        if transcurrido < 60:
-            raise AssertionError(f"El turno caducó antes de tiempo ({transcurrido:.2f} s)")
-        titular.enviar("RELEASE_TURN")
-        titular.esperar("ERROR:NOT_ACTIVE", cantidad=2)
-        print(f"Turno reasignado por caducidad tras {transcurrido:.2f} s")
-        return
-
-    raise AssertionError("El siguiente cliente no recibió el turno por caducidad")
+    # Dejo pasar todo el turno sin escribir en ningún cliente para comprobar la espera en la cola.
+    siguiente.esperar("EVENT:TURN_ACTIVE", cantidad=2, timeout=70)
+    transcurrido = monotonic() - solicitud
+    if transcurrido < 60:
+        raise AssertionError(f"El turno caducó antes de tiempo ({transcurrido:.2f} s)")
+    titular.enviar("RELEASE_TURN")
+    titular.esperar("ERROR:NOT_ACTIVE", cantidad=2)
+    print(f"Turno reasignado tras {transcurrido:.2f} s sin mensajes de los clientes")
 
 
 def consultar(recurso):
@@ -135,13 +119,18 @@ def consultar(recurso):
 
 
 def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular, identificador_otro):
-    # Pausar solo el simulador deja de producir muestras sin apagar el servidor que las vigila.
+    # Pauso el simulador para cortar la telemetría y dejo el servidor encendido.
     activo = r"\[WATCHDOG\] Telemetría activa"
     broker.esperar(activo)
     titular.enviar("COMMAND:takeoff")
     titular.esperar("RESULT:ok")
     titular.esperar("EVENT:TELEMETRY;bat=100;h=50")
-    # Guardamos la última altura antes de la pausa. Después podremos distinguir una lectura vieja de la nueva lectura a cero.
+    # Avanza, gira a la derecha y vuelve a avanzar. El segundo avance cambia de eje.
+    for numero, orden in enumerate(("forward 30", "cw 90", "forward 20"), start=2):
+        titular.enviar("COMMAND:" + orden)
+        titular.esperar("RESULT:ok", cantidad=numero)
+    broker.esperar(r"\[SIMULADOR\] Posición simulada: x=30 cm, y=20 cm, altura=50 cm, rumbo=90°")
+    # Guardo la altura anterior a la pausa para distinguirla de una nueva lectura a cero.
     muestra_activa = consultar("telemetry")
     assert muestra_activa["status"] == "active" and muestra_activa["sample"]["heightCm"] == 50
     os.kill(pid, signal.SIGSTOP)
@@ -153,14 +142,17 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
         titular.esperar("EVENT:TURN_REVOKED", cantidad=2)
         assert consultar("queue") == {"pilot": None, "waiting": [identificador_titular]}
         historial_anterior = consultar("history")
-        titular.enviar("COMMAND:battery?")
+        assert [entrada["command"] for entrada in historial_anterior["entries"]][-4:] == [
+            "takeoff", "forward 30", "cw 90", "forward 20"
+        ]
+        titular.enviar("COMMAND:forward 30")
         titular.esperar("ERROR:TELEMETRY_UNAVAILABLE")
         otro_cliente.enviar("REQUEST_TURN")
         otro_cliente.esperar("WAITING:2")
         assert consultar("queue") == {"pilot": None, "waiting": [identificador_titular, identificador_otro]}
         assert consultar("history") == historial_anterior
     finally:
-        # Reanudamos el simulador incluso si alguna comprobación falla. Así el servidor puede cerrarlo normalmente al terminar la prueba.
+        # Reanudo el simulador aunque falle una comprobación para que pueda cerrarse normalmente.
         os.kill(pid, signal.SIGCONT)
 
     broker.esperar(activo, cantidad=2)
@@ -187,7 +179,7 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
 
 
 def preparar_tls(carpeta, keytool):
-    # La prueba crea certificados nuevos en una carpeta temporal con una contraseña aleatoria.
+    # Genero certificados temporales para probar la conexión sin usar los archivos de la demo.
     broker = str(carpeta / "broker.p12")
     certificado = str(carpeta / "broker.crt")
     confianza = str(carpeta / "confianza.p12")
@@ -234,7 +226,7 @@ def comprobar_rechazos_tls(certificado):
 
 
 def preparar_cuentas(carpeta):
-    # La prueba conoce dos claves aleatorias, pero el broker solo recibe sus resúmenes.
+    # Genero dos contraseñas y al servidor le paso solo sus sales y resúmenes.
     passwords = {usuario: secrets.token_urlsafe(24) for usuario in ("alumno-a", "alumno-b")}
     entries = []
     for usuario, password in passwords.items():
@@ -331,10 +323,12 @@ def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
         usuario_b.esperar("WAITING:1")
         cola = consultar("queue")
         assert cola["pilot"] and len(cola["waiting"]) == 1
-        usuario_b.enviar("COMMAND:battery?")
+        usuario_b.enviar("COMMAND:forward 30")
         usuario_b.esperar("ERROR:NOT_ACTIVE")
         assert consultar("history") == {"entries": []}
-        usuario_a.enviar("COMMAND:battery?;TOKEN:00000000-0000-0000-0000-000000000000")
+        usuario_a.enviar("COMMAND:forward 19")
+        usuario_a.esperar("ERROR:UNKNOWN_COMMAND")
+        usuario_a.enviar("COMMAND:forward 30;TOKEN:00000000-0000-0000-0000-000000000000")
         usuario_a.esperar("ERROR:INVALID_TOKEN")
         assert consultar("history") == {"entries": []}
         usuario_a.enviar("COMMAND:battery?")

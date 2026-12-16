@@ -1,4 +1,3 @@
-// Lee las cuentas del broker y comprueba contraseñas sin guardarlas en el archivo.
 package security
 
 import java.nio.file.Files
@@ -14,33 +13,21 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/**
- * Al arrancar carga las cuentas en memoria. Al entrar un cliente recibe un texto AUTH
- * con usuario y contraseña, vuelve a calcular el resumen y responde con sí o no.
- * Las cuentas no conceden turnos. Solo indican quién puede entrar al servidor.
- */
+// Compruebo el acceso con la sal y el resumen guardados en el archivo de cuentas.
 class AccountStore private constructor(private val accounts: Map<String, Account>) {
-    // Cada cuenta guarda dos grupos de bytes: la sal, que es un valor aleatorio,
-    // y el resumen que resulta de combinarla con la contraseña. El archivo no guarda la contraseña.
     private data class Account(val salt: ByteArray, val hash: ByteArray)
 
     fun accepts(line: String): Boolean {
         if (!line.startsWith("AUTH:")) return false
-        // El cliente envía un texto con dos campos: usuario y contraseña. El operador ?: devuelve
-        // el resultado de la derecha si falta algo o el texto no se puede leer como se esperaba.
         val request = parseJson(line.removePrefix("AUTH:")) as? JsonObject ?: return false
-        // Comparamos los nombres de los campos, no su orden. Un campo ausente o extra indica
-        // que el mensaje no tiene el formato que espera el servidor.
         if (request.keys != setOf("username", "password")) return false
         val username = request.text("username") ?: return false
         val password = request.text("password") ?: return false
         if (!validUsername(username) || password.length !in 1..MAX_PASSWORD_LENGTH) return false
 
-        // Una cuenta desconocida también pasa por el cálculo del resumen antes del rechazo.
+        // Calculo el resumen incluso si el usuario no existe para que ambos casos sigan un camino parecido.
         val account = accounts[username]
         val expected = account ?: emptyAccount
-        // Calculamos el resumen del texto recibido con la sal de esa cuenta. isEqual compara los bytes
-        // del resultado, sin convertirlos a texto ni comparar contraseñas en claro.
         val matches = MessageDigest.isEqual(expected.hash, digest(expected.salt, password))
         return account != null && matches
     }
@@ -59,8 +46,7 @@ class AccountStore private constructor(private val accounts: Map<String, Account
             return load(Path.of(file))
         }
 
-        // La lista se lee una vez, al arrancar. Si el archivo tiene una fila incompleta o
-        // un nombre repetido, se detiene el arranque en vez de aceptar datos a medias.
+        // Cargo las cuentas al arrancar. Si hay una fila incompleta o repetida, paro y aviso.
         fun load(path: Path): AccountStore {
             val entries = parseJson(Files.readString(path)) as? JsonArray
             require(!entries.isNullOrEmpty()) { "El archivo de cuentas debe contener una lista de cuentas." }
@@ -75,8 +61,6 @@ class AccountStore private constructor(private val accounts: Map<String, Account
                     data?.keys == setOf("username", "saltBase64", "hashBase64") &&
                         username != null && validUsername(username) && salt?.size == 16 && hash?.size == 32
                 ) { "Cuenta inválida en la posición ${index + 1}." }
-                // El mapa guarda una cuenta por nombre. Si ese nombre ya estaba en el mapa, el archivo sería ambiguo
-                // y la comprobación hace que el servidor se detenga antes de admitir conexiones.
                 require(accounts.putIfAbsent(username, Account(salt, hash)) == null) {
                     "El archivo contiene un nombre de usuario repetido."
                 }
@@ -86,12 +70,10 @@ class AccountStore private constructor(private val accounts: Map<String, Account
 
         fun validUsername(username: String): Boolean = usernamePattern.matches(username)
 
-        // Esta función prepara una fila nueva para el archivo. Base64 permite escribir
-        // los bytes de la sal y del resumen como texto dentro del JSON.
+        // Genero una sal aleatoria por cuenta para que dos contraseñas iguales den resúmenes distintos.
         fun createEntry(username: String, password: String): JsonObject {
             require(validUsername(username)) { "El nombre de cuenta no tiene un formato válido." }
             require(password.length in 1..MAX_PASSWORD_LENGTH) { "La longitud de la contraseña no es válida." }
-            // Cada cuenta recibe sus propios bytes aleatorios, aunque dos personas elijan la misma contraseña.
             val salt = ByteArray(16).also(random::nextBytes)
             val encoder = Base64.getEncoder()
             return buildJsonObject {
@@ -109,7 +91,6 @@ class AccountStore private constructor(private val accounts: Map<String, Account
         private fun digest(salt: ByteArray, password: String): ByteArray {
             val bytes = password.toByteArray(Charsets.UTF_8)
             try {
-                // El enunciado pide SHA-256 de la sal seguida de la contraseña.
                 return MessageDigest.getInstance("SHA-256").apply { update(salt) }.digest(bytes)
             } finally {
                 bytes.fill(0)

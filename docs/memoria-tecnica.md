@@ -25,6 +25,17 @@ Los clientes y el servidor se ejecutan como programas separados. El simulador, s
 
 En el servidor hay tareas que avanzan por separado. Una espera conexiones, otra escucha las muestras del dron y otras revisan el plazo de los turnos y el estado de la telemetría. Cada cliente conectado tiene una tarea que lee sus peticiones y otras que le envían los avisos de cambio de turno y las muestras. Así, los clientes pueden ver la batería aunque nadie esté escribiendo en su consola.
 
+**Tareas que avanzan a la vez dentro del servidor**
+
+```text
+Servidor
+├─ Aceptar clientes TCP
+│  └─ Por cliente: leer órdenes y enviar avisos
+├─ Escuchar muestras UDP ─► repartir batería y altura
+├─ Revisar turnos y falta de señal ─► aterrizar si procede
+└─ Atender consultas HTTP ─► cola, historial y última muestra
+```
+
 **Archivos clave.** [Main.kt](../src/main/kotlin/server/Main.kt) elige el modo. [BrokerServer.kt](../src/main/kotlin/server/BrokerServer.kt) reúne las tareas. [ProcessManager.kt](../src/main/kotlin/simulator/ProcessManager.kt) arranca y cierra el simulador.
 
 ## 3. Protocolo entre cliente y servidor
@@ -33,7 +44,7 @@ El cliente abre TCP en el puerto `5000` del mismo ordenador. El canal se cifra c
 
 - `AUTH:{…}` lleva usuario y contraseña por el canal cifrado. `AUTH_OK` y `WELCOME` anuncian que el acceso es válido. Si falla, el servidor envía `ERROR:AUTH_FAILED` y cierra.
 - `REQUEST_TURN` devuelve `TURN_GRANTED` o `WAITING:n`. Cuando se obtiene el turno, llega `EVENT:TURN_ACTIVE;TOKEN:<uuid>`. El cliente muestra el aviso y guarda el permiso sin mostrar su valor.
-- `COMMAND:battery?;TOKEN:<uuid>` es un ejemplo de orden enviada por el cliente. También se aceptan `height?`, `takeoff` y `land`. El usuario escribe solo el comando y el cliente añade el token.
+- `COMMAND:battery?;TOKEN:<uuid>` es un ejemplo de orden enviada por el cliente. También se aceptan `height?`, `takeoff` y `land`, y movimientos como `forward 30` o `cw 90`. El usuario escribe solo el comando y el cliente añade el token.
 - `RELEASE_TURN` devuelve el turno. `EVENT:TURN_REVOKED` avisa al cliente cuando pierde el permiso. `PING` / `PONG` permite comprobar la conexión. `QUIT` / `BYE` la cierra.
 - `EVENT:TELEMETRY;bat=100;h=0` es una muestra para los clientes conectados. Indica batería al 100 % y altura de 0 cm.
 
@@ -64,7 +75,7 @@ La API HTTP de lectura escucha en `127.0.0.1:8090`. El contrato completo, con ca
 
 **Requisitos.** Java 21 y una copia de la rama del proyecto. En Windows, IntelliJ IDEA sirve para abrir la carpeta y disponer de varias pestañas de terminal. El [manual de primer arranque](primer-arranque-windows.md) incluye los comandos, las contraseñas que se piden y las respuestas esperadas.
 
-**Guion de comprobación.** Ejecuta `.\Tello.cmd preparar`, abre `.\Tello.cmd servidor` y conecta dos clientes con `.\Tello.cmd cliente`, uno por pestaña. A pide turno. B lo pide después y debe ver `WAITING:1`. A lo libera y B debe recibir `EVENT:TURN_ACTIVE`. B despega hasta 50 cm y aterriza a 0 cm. Comprueba el historial y cierra primero los clientes y luego el servidor.
+**Guion de comprobación.** Ejecuta `.\Tello.cmd preparar`, abre `.\Tello.cmd servidor` y conecta dos clientes con `.\Tello.cmd cliente`, uno por pestaña. A pide turno. B lo pide después y debe ver `WAITING:1`. A lo libera y B debe recibir `EVENT:TURN_ACTIVE`. B despega hasta 50 cm, puede avanzar y girar, y aterriza a 0 cm. Comprueba el historial y cierra primero los clientes y luego el servidor.
 
 **Pruebas automatizadas.** En Windows utiliza `.\gradlew.bat check`. En el entorno de pruebas Linux se usó `bash gradlew --offline --no-daemon check installDist` y después `python3 scripts/prueba-simulacion.py`. El segundo comando prueba la demo completa, incluida la pérdida de telemetría. Las evidencias y los casos pendientes se detallan en [Seguimiento](seguimiento.md).
 

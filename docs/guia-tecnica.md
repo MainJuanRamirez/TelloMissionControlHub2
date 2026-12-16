@@ -35,7 +35,7 @@ Cliente A → RELEASE_TURN → broker → TURN_RELEASED
 Cliente B ← EVENT:TURN_ACTIVE ← broker
 ```
 
-El primer cliente ocupa el turno. Si otro lo solicita mientras está ocupado, el gestor lo añade al final de la cola. El Mutex protege la comprobación y el cambio en la misma operación para evitar que dos peticiones vean un turno libre a la vez. Al liberar, desconectar o caducar el titular, sale el primero de la cola. StateFlow permite que el manejador del nuevo titular detecte cuándo pasa a ser el activo. El titular también puede recibir su evento al obtener el turno directamente. Los eventos y las respuestas pueden intercalarse, incluso cuando una última muestra coincide con el cierre. `PING` devuelve `PONG` y `QUIT` devuelve `BYE` y cierra la conexión. Un cliente inactivo deja de ser atendido tras 30 segundos sin enviar ninguna línea.
+El primer cliente ocupa el turno. Si otro lo solicita mientras está ocupado, el gestor lo añade al final de la cola. El Mutex protege la comprobación y el cambio en la misma operación para evitar que dos peticiones vean un turno libre a la vez. Al liberar, desconectar o caducar el titular, sale el primero de la cola. StateFlow permite que el manejador del nuevo titular detecte cuándo pasa a ser el activo. El titular también puede recibir su evento al obtener el turno directamente. Los eventos y las respuestas pueden intercalarse, incluso cuando una última muestra coincide con el cierre. `PING` devuelve `PONG` y `QUIT` devuelve `BYE` y cierra la conexión. Después de identificarse, un cliente puede mirar la telemetría o esperar en la cola sin escribir. El turno conserva su límite de 60 segundos.
 
 ## Recorrido de la telemetría
 
@@ -82,7 +82,7 @@ Ante un cierre normal de la JVM, el shutdown hook pide al proceso hijo que termi
 
 ## Cómo se comprueban las caducidades
 
-La [prueba de integración](../scripts/prueba-simulacion.py) deja caducar el turno del cliente B sin que nadie envíe `RELEASE_TURN` durante ese turno. Mientras tanto, ambos clientes envían `PING` para evitar que el broker cierre las conexiones a los 30 segundos sin solicitudes. Si el turno se reasigna aunque ambas conexiones sigan abiertas, se ha probado la caducidad del turno y no la desconexión de su titular. Al recibir A su segundo `EVENT:TURN_ACTIVE`, el antiguo titular B intenta liberar y debe recibir `ERROR:NOT_ACTIVE`.
+La [prueba de integración](../scripts/prueba-simulacion.py) deja caducar el turno del cliente B sin que nadie envíe `RELEASE_TURN` durante ese turno. Durante la espera, ambos clientes dejan el teclado sin usar. Cuando A recibe el turno y B aún puede enviar otra solicitud, quedan comprobadas la espera del observador, la continuidad de ambas conexiones y la caducidad del turno. Al recibir A su segundo `EVENT:TURN_ACTIVE`, el antiguo titular B intenta liberar y debe recibir `ERROR:NOT_ACTIVE`.
 
 Para probar la telemetría, el script pausa solo la JVM hija en Linux con SIGSTOP. El broker y los clientes siguen ejecutándose. Tras cinco segundos sin muestras, el watchdog debe registrar el estado caducado. El bloque `finally` reanuda el hijo con SIGCONT incluso si falla la comprobación. Cuando el broker recibe otra muestra, el watchdog vuelve a registrar que la telemetría está activa. El ensayo comprueba el aviso y la recuperación del flujo.
 
@@ -150,6 +150,12 @@ El cliente que pierde el turno recibe `EVENT:TURN_REVOKED`. Si intenta consultar
 La demo permite a su titular enviar `COMMAND:takeoff` y `COMMAND:land`. El despegue cambia la altura a 50 cm y el aterrizaje la deja a cero. [FlightSession.kt](../src/main/kotlin/server/FlightSession.kt) recuerda que el simulador podría estar en el aire incluso si se perdió la respuesta al despegue. Al caducar la telemetría, el broker intenta aterrizar y mantiene el turno en pausa aunque vuelvan las muestras. Si no recibe respuesta, reintenta. La confirmación `ok` procede del simulador después de poner su altura a cero. El historial identifica ese aterrizaje como `clientId: watchdog`, que es una acción del servidor y no de un cliente.
 
 La prueba integrada detiene temporalmente el simulador tras comprobar los 50 cm. Verifica que las consultas quedan bloqueadas, reanuda el simulador y espera la confirmación del aterrizaje, una muestra a cero y la devolución del turno. La ruta física se probó con un dispositivo UDP emulado. Falta validarla con el Tello del aula.
+
+### Desplazar y girar durante el turno
+
+El cliente interpreta órdenes como `COMMAND:forward 30`. [FlightOrder.kt](../src/main/kotlin/drone/FlightOrder.kt) separa dirección y cantidad antes de que el servidor compruebe el turno y su permiso. Se aceptan `forward`, `back`, `left`, `right`, `up` y `down` con 20 a 500 centímetros. Para girar se usa `cw` a la derecha o `ccw` a la izquierda, con 1 a 3600 grados. Las órdenes que tienen un número fuera del intervalo se rechazan con `ERROR:UNKNOWN_COMMAND`.
+
+En la demo, el simulador guarda la posición en centímetros y gira respecto a su rumbo. Su consola muestra la posición después de moverse. Si todavía está en el suelo, responde con error a un movimiento. Para volver al suelo se utiliza `land`. Las órdenes aceptadas aparecen en el historial sin el código de turno.
 
 ## Comprobación pendiente con el Tello del aula
 
