@@ -19,7 +19,7 @@ class FlightOrder private constructor(val name: String, val amount: Int? = null)
         fun parse(text: String): FlightOrder? {
             if (text in simple) return FlightOrder(text)
             val (name, value) = withAmount.matchEntire(text)?.destructured ?: return null
-            // Compruebo los límites del Tello. Las distancias van en centímetros y los giros en grados.
+            // Leo la cantidad y compruebo si el Tello admite esa distancia o ese giro.
             val amount = value.toInt()
             return when {
                 name in translations && amount in 20..500 -> FlightOrder(name, amount)

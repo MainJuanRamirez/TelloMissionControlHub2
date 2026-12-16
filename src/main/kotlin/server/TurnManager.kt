@@ -67,7 +67,7 @@ class TurnManager(
         TurnSnapshot(activeUser, waitingQueue.toList())
     }
 
-    // Compruebo la persona, el código y el plazo antes de enviar la orden, dentro del mismo bloqueo.
+    // Compruebo quién envía la orden y si su permiso sigue vigente antes de enviarla.
     suspend fun executeIfAuthorized(userId: String, token: UUID?, action: () -> String): String = mutex.withLock {
         val available = hasTelemetry()
         refreshLocked(available)

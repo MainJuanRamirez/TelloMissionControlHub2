@@ -5,7 +5,7 @@ import security.AccountStore
 import security.TlsContexts
 import simulator.ProcessManager
 
-// Al arrancar, busco el Tello. Si no responde, abro el simulador.
+// En modo automático, busco el Tello antes de decidir si abro el simulador.
 fun main(args: Array<String>) {
     println("Tello Mission Control Hub")
     println("Iniciando servidor...")

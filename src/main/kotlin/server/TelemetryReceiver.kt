@@ -32,7 +32,7 @@ class TelemetryReceiver(
                     continue
                 }
 
-                // Solo uso mensajes de la dirección del Tello o del simulador que espero.
+                // Descarto mensajes de otras direcciones y me quedo con los del dispositivo elegido.
                 if (packet.address != sender) continue
 
                 val payload = String(
