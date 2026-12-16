@@ -176,6 +176,24 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
     print("Watchdog: aterrizaje simulado confirmado antes de recuperar el turno")
 
 
+def comprobar_desconexion_del_piloto(broker, piloto, siguiente, confirmaciones, lecturas_en_suelo):
+    piloto.enviar("COMMAND:takeoff")
+    broker.esperar("Telemetría: batería=100 %, altura=50 cm", cantidad=lecturas_en_suelo - 1)
+    piloto.cerrar()
+    broker.esperar(r"\[WATCHDOG\] Aterrizaje simulado confirmado", cantidad=confirmaciones)
+    broker.esperar("Telemetría: batería=100 %, altura=0 cm", cantidad=lecturas_en_suelo)
+    assert consultar("telemetry")["sample"]["heightCm"] == 0
+    cola = consultar("queue")
+    assert cola["waiting"] == []
+    if siguiente is None:
+        assert cola["pilot"] is None
+    else:
+        siguiente.esperar("EVENT:TURN_ACTIVE")
+        assert cola["pilot"] is not None
+    assert consultar("history")["entries"][-1]["clientId"] == "watchdog"
+    print("Desconexión del piloto: aterrizaje confirmado y cola actualizada")
+
+
 def preparar_tls(carpeta, keytool):
     # Genero certificados temporales para probar la conexión sin usar los archivos de la demo.
     broker = str(carpeta / "broker.p12")
@@ -305,10 +323,12 @@ def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
         usuario_a.esperar(r"Autenticación correcta\.")
         usuario_a.esperar("WELCOME")
         usuario_a.esperar("EVENT:TELEMETRY;bat=100;h=0")
-        usuario_a.enviar("TELEMETRIA")
-        usuario_a.esperar("EVENT:TELEMETRY;bat=100;h=0", cantidad=2)
+        sleep(1.5)
         usuario_a.enviar("PING")
         usuario_a.esperar("PONG")
+        assert usuario_a.historial.count("EVENT:TELEMETRY;bat=100;h=0") == 1
+        usuario_a.enviar("TELEMETRIA")
+        usuario_a.esperar("EVENT:TELEMETRY;bat=100;h=0", cantidad=2)
         usuario_a.enviar("REQUEST_TURN")
         usuario_a.esperar("TURN_GRANTED")
         usuario_a.esperar("EVENT:TURN_ACTIVE")
@@ -354,11 +374,19 @@ def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
         comprobar_caducidad(usuario_b, usuario_a, solicitud_b)
         comprobar_watchdog(broker, pid, usuario_a, usuario_b, cola["pilot"], cola["waiting"][0])
 
-        for usuario in (usuario_a, usuario_b):
-            usuario.enviar("QUIT")
-            usuario.esperar("BYE")
-            if usuario.proceso.wait(timeout=5) != 0:
-                raise AssertionError(f"{usuario.nombre}: el cliente terminó con error")
+        usuario_c = Consola(cliente, "C", datos_b)
+        consolas.append(usuario_c)
+        usuario_c.esperar("WELCOME")
+        usuario_c.enviar("REQUEST_TURN")
+        usuario_c.esperar("WAITING:2")
+        usuario_c.esperar("EVENT:QUEUE_POSITION:2")
+        usuario_b.enviar("QUIT")
+        usuario_b.esperar("BYE")
+        assert usuario_b.proceso.wait(timeout=5) == 0
+        usuario_c.esperar("EVENT:QUEUE_POSITION:1")
+
+        comprobar_desconexion_del_piloto(broker, usuario_a, usuario_c, 2, 3)
+        comprobar_desconexion_del_piloto(broker, usuario_c, None, 3, 4)
 
         broker.proceso.send_signal(signal.SIGTERM)
         broker.esperar("Simulador detenido correctamente")

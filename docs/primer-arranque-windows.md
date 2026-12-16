@@ -8,7 +8,7 @@ Sigue los pasos en orden. Cada recuadro indica qué escribir. Escribe el comando
 
 1. Si aún no tienes IntelliJ IDEA, instálalo desde la [página de IntelliJ IDEA](https://www.jetbrains.com/idea/download/).
 2. Si aún no tienes Java 21, descarga el **JDK 21** para Windows desde [Eclipse Adoptium](https://adoptium.net/temurin/releases/?version=21). Elige **JDK** y el instalador para Windows. Si el instalador ofrece **Add to PATH** y **Set JAVA_HOME**, actívalas. Cierra y vuelve a abrir IntelliJ si estaba abierto al instalar Java.
-3. Si no tienes el proyecto, abre la [rama en GitHub](https://github.com/MainJuanRamirez/TelloMissionControlHub2/tree/develop). Comprueba que el selector de ramas dice `develop`. Pulsa **Code → Download ZIP** y extrae el ZIP en una carpeta que recuerdes, por ejemplo, **Documentos**. Si ya tienes el proyecto en IntelliJ, cambia a esa rama y actualiza tu copia.
+3. Si no tienes el proyecto, abre la [rama en GitHub](https://github.com/MainJuanRamirez/TelloMissionControlHub2/tree/main). Comprueba que el selector de ramas dice `main`. Pulsa **Code → Download ZIP** y extrae el ZIP en una carpeta que recuerdes, por ejemplo, **Documentos**. Si ya tienes el proyecto en IntelliJ, cambia a esa rama y actualiza tu copia.
 4. En IntelliJ pulsa **File → Open**. Selecciona la carpeta extraída que contiene `Tello.cmd` y `README.md`. Si aparece una pregunta de confianza, revisa que sea el proyecto que acabas de descargar y acepta abrirlo.
 5. Pulsa **View → Tool Windows → Terminal**. Este panel suele aparecer en la parte inferior de IntelliJ. Si muestra Git Bash, escribe `powershell` y pulsa **Enter** para usar PowerShell.
 
