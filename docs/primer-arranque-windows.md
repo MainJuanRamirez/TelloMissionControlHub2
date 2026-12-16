@@ -100,6 +100,11 @@ El turno dura 60 segundos. Puedes esperar en la cola o mirar los datos sin escri
 
 **Para comprobar también la espera sin escribir**, repite la prueba con un turno recién concedido. Haz que el segundo cliente pida turno y muestre `WAITING:1`. Deja ambas pestañas abiertas sin escribir. Al cumplirse 60 segundos desde la concesión del primer turno, el segundo cliente debe mostrar `EVENT:TURN_ACTIVE`. El turno pasa por sí solo.
 
+
+**Para comprobar la cola con tres clientes**, abre otra pestaña de cliente y entra con una de las cuentas. Con A al mando y B en espera, pide turno en la tercera conexión. Verás `WAITING:2`. Cierra B con `QUIT` y comprueba que la tercera conexión muestra `EVENT:QUEUE_POSITION:1` sin volver a pedir turno.
+
+La terminal muestra las lecturas cuando cambian la batería o la altura. Puedes escribir `TELEMETRIA` en la pestaña del cliente para volver a ver el último dato.
+
 ## 7. Despega y aterriza el simulador
 
 1. En la **pestaña 3**, con el turno de B activo, escribe `COMMAND:takeoff`. Espera `RESULT:ok` y una línea que termine en `h=50`. La altura simulada ha subido a 50 cm.
