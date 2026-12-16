@@ -97,15 +97,67 @@ El [contrato OpenAPI](openapi.yaml) define qué solicita el cliente y cómo resp
 | `/api/v1/history` | `entries` empieza vacío y contiene las órdenes ejecutadas de la más antigua a la más reciente. Cada registro contiene identificador de ejecución, identificador de cliente, orden y hora UTC. `CommandHistory` solo registra consultas al simulador con respuesta correcta y conserva las entradas en memoria. |
 | `/api/v1/telemetry` | `status` vale `waiting`, `active` o `stale`. Antes de recibir datos, `sample` vale `null`. Al caducar la muestra se sigue devolviendo con su fecha original. La hora UTC permite situar una muestra; el reloj monotónico del watchdog mide su antigüedad. |
 
-La batería se expresa en porcentaje y la altura en centímetros. El contrato fija temperaturas en grados Celsius y velocidad por ejes en metros por segundo. El simulador actual publica batería y altura, de modo que temperatura y velocidad aparecen como `null` cuando faltan. La lectura de temperatura y velocidad del Tello físico y su conversión a las unidades del contrato quedan pendientes.
+La batería se expresa en porcentaje y la altura en centímetros. El contrato fija temperaturas en grados Celsius y velocidad por ejes en metros por segundo. El simulador actual publica batería y altura, de modo que temperatura y velocidad aparecen como `null` cuando faltan. Si el Tello envía temperaturas y velocidades por eje, el receptor las añade y convierte la velocidad a metros por segundo. Este mapeo se comprobó con mensajes de prueba.
 
 Una consulta sin datos devuelve HTTP 200 con la lista vacía o con el estado `waiting`, según el caso. HTTP 500 indica un fallo inesperado del broker y usa un cuerpo JSON común. Los ejemplos del YAML ilustran ambos casos. La prueba de integración consulta las rutas con el broker ejecutándose. El test de Kotlin comprueba el caso sin muestras y las respuestas 405 para un método incorrecto y 404 para un sufijo de ruta desconocido.
 
 
 ### Cómo se llena el historial
 
-El cliente que tiene el turno puede pedir `COMMAND:battery?` o `COMMAND:height?` en modo simulado. El [manejador TCP](../src/main/kotlin/server/ClientHandler.kt) entrega la consulta a [SimulatorQueries](../src/main/kotlin/server/SimulatorQueries.kt), que revisa el titular y usa [DroneConnection](../src/main/kotlin/drone/DroneConnection.kt) para intercambiar el datagrama con el simulador local. Si hay una respuesta correcta, el [historial](../src/main/kotlin/server/CommandHistory.kt) guarda la ejecución y TCP devuelve `RESULT:…`. El cliente en espera recibe `ERROR:NOT_ACTIVE`. El modo físico mantiene estas consultas deshabilitadas.
+El cliente que tiene el turno puede pedir `COMMAND:battery?` o `COMMAND:height?` en modo simulado. El [manejador TCP](../src/main/kotlin/server/ClientHandler.kt) entrega la consulta a [FlightCommands](../src/main/kotlin/server/FlightCommands.kt), que revisa el titular y usa [DroneConnection](../src/main/kotlin/drone/DroneConnection.kt) para intercambiar el datagrama con el simulador local. Si hay una respuesta correcta, el [historial](../src/main/kotlin/server/CommandHistory.kt) guarda la ejecución y TCP devuelve `RESULT:…`. El cliente en espera recibe `ERROR:NOT_ACTIVE`. En modo automático, si se detecta el Tello, las consultas se envían a su IP fija. El modo simulado conserva su ruta local.
 
 El Mutex del turno cubre la comprobación del titular y el intercambio UDP de lectura. Esto impide ceder el turno mientras esa consulta está en curso. Si el simulador no responde, la espera de hasta dos segundos también puede retrasar otras operaciones sobre la cola. El historial usa su propio monitor para copiar las entradas de forma coherente al atender una petición HTTP.
 
 [BrokerHttpApi](../src/main/kotlin/server/BrokerHttpApi.kt) arranca y se cierra con el broker. Convierte las instantáneas de la cola, el historial y la telemetría a JSON con kotlinx.serialization. El receptor conserva en una sola instantánea la muestra y su hora UTC para que la respuesta no pueda asociar datos de un datagrama con la marca de otro.
+
+
+## Diseño de seguridad TCP (RA5)
+
+El [diseño de autenticación y TLS](diseno-seguridad-tcp.md) describe cómo el puerto 5000 cifra la conexión, comprueba la cuenta y concede un token por turno. Explica cómo verificar el certificado antes de enviar credenciales, cómo gestionar la cuenta tras la negociación TLS y qué relación tiene el token con el turno. Distingue la comprobación aislada con Java 21 de la prueba integrada que usa el broker y dos clientes reales en modo simulado.
+
+
+### Inicio de sesión en el cliente TCP
+
+Antes de conectar, [TelloClient.kt](../src/main/kotlin/client/TelloClient.kt) recoge las credenciales. Espera a que Java verifique la identidad del broker por TLS antes de enviarlas. [ClientHandler.kt](../src/main/kotlin/server/ClientHandler.kt) lee la primera línea con un límite de tamaño y de tiempo. [AccountStore.kt](../src/main/kotlin/security/AccountStore.kt) busca la cuenta y comprueba que la contraseña produce el resumen guardado con la sal de esa cuenta. El archivo se lee al iniciar el broker, de modo que cambiarlo requiere reiniciar el proceso.
+
+Si la contraseña coincide, el cliente recibe `AUTH_OK` y después `WELCOME`. A partir de ahí el broker habilita la cola y la suscripción de telemetría. Si la cuenta no existe, la contraseña no coincide o la primera línea no es una solicitud de login válida, llega `ERROR:AUTH_FAILED` y se cierra la conexión. Los UUID de sesión internos siguen separados del nombre de usuario. El token que autoriza consultas corresponde a una concesión concreta del turno.
+
+## Arranque manual y pruebas de integración
+
+Para la demostración en Windows se recomienda el lanzador del [README](../README.md#probar-la-demo-en-windows-con-intellij). Si se quiere configurar una ejecución Kotlin manual en IntelliJ, el servidor `server.MainKt` recibe el argumento `--simulated` y las variables `TELLO_TLS_KEYSTORE`, `TELLO_TLS_KEYSTORE_PASSWORD` y `TELLO_ACCOUNTS_FILE`. El cliente `client.TelloClientKt` recibe `TELLO_TLS_TRUSTSTORE` y `TELLO_TLS_TRUSTSTORE_PASSWORD`. Cuando el IDE no proporciona una consola interactiva, el cliente también toma `TELLO_USERNAME` y `TELLO_PASSWORD` de su entorno. Conservad las variables y ficheros privados en configuraciones locales.
+
+En Linux, con JDK 21 y con TCP 5000 y 8090 y UDP 8889 y 8890 libres, ejecutad:
+
+```bash
+bash ./gradlew check installDist
+python3 scripts/prueba-simulacion.py
+```
+
+El script crea sus propias cuentas y certificados temporales, abre el broker y dos clientes, comprueba los avisos y pausa el simulador para verificar el aviso de telemetría caducada. También verifica que se respeta el turno y que desaparece el proceso hijo al cerrar. Esta comprobación usa señales de Linux y no es un requisito para la demo de Windows.
+
+
+### Consultas con permiso de turno
+
+`TurnManager` crea un UUID distinto cada vez que concede el turno. `ClientHandler` envía este código únicamente a su titular por TLS. El cliente muestra `EVENT:TURN_ACTIVE` y adjunta el token automáticamente al escribir `COMMAND:battery?` o `COMMAND:height?`. Si el token no coincide con la concesión del titular se devuelve `ERROR:INVALID_TOKEN`. Si el cliente ya no tiene el turno o lo ha perdido por caducidad, recibe `ERROR:NOT_ACTIVE`. El servidor comprueba todos los datos antes de enviar una consulta UDP al simulador. El token no se muestra en pantalla ni forma parte del historial.
+
+
+### Qué ocurre si el simulador deja de enviar datos
+
+En la demo, el gestor de turnos consulta si ha llegado alguna muestra y si la última tiene menos de cinco segundos. Mientras espera la primera muestra o si la última caduca, deja la cola en pausa. Si había un titular, pierde su código y vuelve al primer puesto. Se puede seguir pidiendo turno y consultando el estado por HTTP.
+
+El cliente que pierde el turno recibe `EVENT:TURN_REVOKED`. Si intenta consultar batería o altura durante la pausa, recibe `ERROR:TELEMETRY_UNAVAILABLE`. Cuando llega una muestra reciente y se ha confirmado el aterrizaje si era necesario, el primero de la cola recibe `EVENT:TURN_ACTIVE` con un código nuevo y un turno de 60 segundos. El cliente guarda el código sin mostrarlo. El broker conserva la última muestra caducada para que sea posible consultar qué dato llegó por última vez.
+
+La demo permite a su titular enviar `COMMAND:takeoff` y `COMMAND:land`. El despegue cambia la altura a 50 cm y el aterrizaje la deja a cero. [FlightSession.kt](../src/main/kotlin/server/FlightSession.kt) recuerda que el simulador podría estar en el aire incluso si se perdió la respuesta al despegue. Al caducar la telemetría, el broker intenta aterrizar y mantiene el turno en pausa aunque vuelvan las muestras. Si no recibe respuesta, reintenta. La confirmación `ok` procede del simulador después de poner su altura a cero. El historial identifica ese aterrizaje como `clientId: watchdog`, que es una acción del servidor y no de un cliente.
+
+La prueba integrada detiene temporalmente el simulador tras comprobar los 50 cm. Verifica que las consultas quedan bloqueadas, reanuda el simulador y espera la confirmación del aterrizaje, una muestra a cero y la devolución del turno. La ruta física se probó con un dispositivo UDP emulado. Falta validarla con el Tello del aula.
+
+## Comprobación pendiente con el Tello del aula
+
+Usa primero el [manual de la demo](primer-arranque-windows.md) para confirmar que Java, las cuentas y los clientes funcionan. Para comprobar el dispositivo físico, prepara el espacio con el profesor y empieza con el dron en el suelo.
+
+1. Apaga el servidor de la demo. Conecta el ordenador a la Wi-Fi del Tello y, en la pestaña del servidor, ejecuta `.\Tello.cmd servidor-auto`. Debe decir `Tello real detectado` y `Modo real`. Si dice `Modo simulación`, no ha recibido la respuesta de detección. Revisa la Wi-Fi y no interpretes las lecturas simuladas como lecturas del Tello.
+2. Espera `[WATCHDOG] Telemetría activa`. Desde otro cliente solicita el turno. Cuando aparezca `EVENT:TURN_ACTIVE`, empieza con `COMMAND:battery?` y `COMMAND:height?`. Comprueba en una cuarta pestaña `Invoke-RestMethod http://127.0.0.1:8090/api/v1/telemetry`.
+3. Comprueba un despegue y un aterrizaje manuales únicamente en una sesión supervisada. La prueba automática de pérdida de señal se puede demostrar con el simulador. Cortar por completo la conexión física también puede impedir que llegue la orden de aterrizaje. El programa reintenta y mantiene la cola bloqueada mientras no pueda confirmarlo.
+4. Si el Tello acepta el aterrizaje de seguridad, el servidor espera una lectura a altura cero posterior a la respuesta `ok`. Si no llega, conserva la pausa. El comportamiento de ese dato y los tiempos de respuesta deben confirmarse en el equipo del aula. Cierra el servidor después de comprobar que el dron está en el suelo.
+
+El botón de inicio para la presentación sigue siendo `.\Tello.cmd servidor`. Ese comando siempre arranca el simulador.

@@ -70,6 +70,86 @@ Se integró `HttpServer` en el proceso del broker, con consultas locales en `127
 | `python3 scripts/prueba-simulacion.py` | Cola y cambio de piloto verificados. El cliente en espera no generó entradas. Las dos consultas aceptadas se registraron en orden. Se observó `active → stale → active`, caducidad del turno tras 60,08 s y cierre del hijo. |
 | Validación de los JSON capturados por el script con `jsonschema.Draft202012Validator` y los esquemas 200 de OpenAPI | Nueve respuestas reales válidas: tres de cola, tres de historial y tres de telemetría. |
 
-### Siguiente hito propuesto
+## Hito de diseño de seguridad TCP (RA5)
 
-Revisar el servicio desde Windows e IntelliJ y continuar con RA5, comenzando por el diseño de la autenticación y TLS para TCP. Quedan pendientes el historial de órdenes de vuelo y las pruebas con el dispositivo físico, incluida la lectura de temperatura y velocidad.
+El [diseño](diseno-seguridad-tcp.md) especifica cómo preparar confianza TLS, autenticar cada conexión con el fichero de cuentas y autorizar consultas con un UUID por turno. Incluye la migración del protocolo, el alcance del servicio HTTP de solo consulta y los casos pendientes con broker y cliente reales. El código de la aplicación sigue en el estado del hito HTTP.
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `java scripts/PruebaTls.java <carpeta-de-los-almacenes>` con PKCS#12 generados por `keytool` | TLS 1.3 y byte recibido en la conexión de confianza. La negociación fue rechazada con nombre distinto y sin confianza en el certificado. |
+| `git diff --check` | Sin avisos. |
+
+## Comentarios en el código e integración TLS
+
+Los archivos propios de Kotlin, las pruebas y los scripts incluyen comentarios que explican su tarea y las partes menos evidentes del recorrido. Los comentarios también cubren la configuración del proyecto que mantenemos directamente. El README conserva las instrucciones de arranque y añade las cuatro variables TLS según el programa.
+
+El broker usa `SSLServerSocket` y el cliente verifica el certificado y su dirección con `SSLSocket`. El broker espera la negociación antes de ofrecer el saludo. La API HTTP de consultas continúa en la interfaz local y el simulador sigue comunicándose por UDP. En esta fase todavía no se solicitan credenciales de usuario ni se emiten tokens.
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon check installDist` | `BUILD SUCCESSFUL`. Seis pruebas pasaron y se generó la distribución. |
+| `python3 scripts/prueba-simulacion.py` | Ambos clientes negociaron TLS 1.3. Se rechazaron TCP en texto plano, un nombre distinto y un certificado sin confianza. Pasaron los recorridos de cola, historial, telemetría y cierre. |
+| Validación de los JSON del recorrido con `jsonschema.Draft202012Validator` | Nueve respuestas HTTP cumplieron OpenAPI. |
+| Comprobación de enlaces locales y `git diff --check` | Enlaces válidos y ningún aviso. |
+
+## Hito de autenticación de cuentas
+
+El cliente envía la identificación una vez verificado el certificado TLS. El broker lee el archivo indicado en `TELLO_ACCOUNTS_FILE`, comprueba el resumen SHA-256 con la sal de esa cuenta y habilita turnos y avisos solo después de responder `AUTH_OK`. La herramienta `CreateAccountsKt` pide contraseñas en una terminal, escribe solo resúmenes y sales y evita sobrescribir un archivo existente. Las cuentas se cargan al arrancar. [Preparación de cuentas y arranque](primer-arranque-windows.md).
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon check installDist` | `BUILD SUCCESSFUL`. Siete pruebas sin fallos, incluida la verificación del archivo de cuentas y de peticiones inválidas. |
+| Herramienta `security.CreateAccountsKt` desde una terminal de prueba | Creó dos cuentas con sales diferentes, sin contraseña en el archivo. Se comprobó el permiso `0600` en Linux y se rechazó sobrescribir el archivo. |
+| `python3 scripts/prueba-simulacion.py` | Dos clientes válidos y seis intentos rechazados: comando anticipado, contraseña incorrecta, cuenta desconocida, JSON inválido, línea demasiado larga y línea incompleta. Pasaron los recorridos de cola, historial, telemetría y cierre. |
+| Validación de los JSON capturados por el script con `jsonschema.Draft202012Validator` | Nueve respuestas HTTP siguieron cumpliendo los esquemas de OpenAPI. |
+
+## Hito de token de turno y demostración en Windows
+
+El permiso del turno se concede a una conexión concreta. El cliente recibe el UUID por TLS, lo adjunta a las consultas simuladas y solo muestra el aviso de turno activo. El broker rechaza los UUID incorrectos, caducados y de otro cliente antes de consultar por UDP. Los comentarios del [gestor](../src/main/kotlin/server/TurnManager.kt), del [cliente](../src/main/kotlin/client/TelloClient.kt) y del [manejador TCP](../src/main/kotlin/server/ClientHandler.kt) explican el recorrido dentro del propio código.
+
+El [README](../README.md) empieza ahora con la ruta de Windows desde la terminal de IntelliJ. `Tello.cmd` llama al lanzador Kotlin, que prepara los certificados y las cuentas fuera de Git y arranca los procesos con las rutas necesarias. La integración con señales de Linux queda como referencia de pruebas en la guía técnica.
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon check installDist` | `BUILD SUCCESSFUL`. Ocho pruebas sin fallos, incluida la revocación por caducidad, liberación y desconexión. |
+| `python3 scripts/prueba-simulacion.py` | Un token incorrecto produjo `ERROR:INVALID_TOKEN` sin registrar una consulta. Las consultas con el código correcto devolvieron batería y altura. Pasaron la caducidad, la telemetría y el cierre. |
+| Respuestas HTTP capturadas por la integración | Diez respuestas cumplen los esquemas de OpenAPI. |
+| Entradas `preparar`, `servidor` y `cliente` del lanzador Kotlin, probadas desde una terminal de Linux | Se crearon y reutilizaron los archivos de la demo. Se inició sesión, se obtuvo `RESULT:100` y Ctrl+C cerró el simulador. La ejecución de `Tello.cmd` y de IntelliJ en Windows queda pendiente. |
+
+## Pausa y recuperación cuando faltan muestras
+
+En modo simulado, el broker comprueba si la última muestra tiene menos de cinco segundos. Mientras espera una muestra reciente, la cola conserva el orden y no tiene titular. Si ya había un turno, se revoca y su titular queda primero. Al recuperar la señal, la primera persona de la cola recibe un token nuevo y otros 60 segundos. La consulta HTTP de telemetría conserva la última muestra y muestra `stale` mientras está caducada. El código que decide estos pasos está comentado dentro de [TurnManager.kt](../src/main/kotlin/server/TurnManager.kt).
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon check` | Nueve pruebas sin fallos. La nueva prueba comprueba la espera antes de la primera muestra, la revocación del permiso, el orden de la cola y el rechazo del código anterior al recuperarse. |
+
+| `python3 scripts/prueba-simulacion.py` | La consulta falló con `ERROR:TELEMETRY_UNAVAILABLE` durante la pausa y no creó una entrada en el historial. Al reanudar, la cola conservó el orden y se pudo consultar la batería otra vez. También pasaron la caducidad normal y el cierre. |
+| Validación de los JSON capturados por el script | Dieciséis respuestas HTTP conformes con los esquemas de OpenAPI. |
+
+La demo prueba la suspensión de consultas sin señal. El Tello físico y su aterrizaje automático quedan pendientes de implementación y validación. En Windows, el arranque de la demo sigue descrito en el [README](../README.md#probar-la-demo-en-windows-con-intellij).
+
+## Aterrizaje de seguridad en el simulador
+
+La demo incluye `COMMAND:takeoff` y `COMMAND:land` para el titular del turno. Cuando caducan las muestras y el dron simulado podría estar en el aire, el broker suspende los turnos y recuerda que queda un aterrizaje pendiente. Aunque vuelva la señal, no concede un turno hasta que el simulador confirme con `ok` la orden de aterrizaje. El [código comentado](../src/main/kotlin/server/FlightSession.kt) explica el bloqueo, el reintento y el registro en el historial.
+
+| Comprobación en Linux con JDK 21 | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon check installDist` | Diez pruebas sin fallos. La nueva prueba comprueba un despegue sin confirmación y dos reintentos de aterrizaje sin respuesta antes de confirmar la recuperación. |
+| `python3 scripts/prueba-simulacion.py` | El simulador llegó a 50 cm. Al pausarlo, la consulta se rechazó y se mantuvo la cola. Tras reanudarlo, el broker confirmó el aterrizaje y la telemetría mostró 0 cm. La orden del watchdog apareció en el historial antes de la nueva consulta del titular. |
+| Validación de los JSON capturados por el script | Dieciséis respuestas HTTP conformes con el contrato OpenAPI. |
+
+El aterrizaje automático del Tello físico y la ejecución de la demo desde Windows e IntelliJ siguen pendientes de verificación.
+
+## Cierre de la implementación y la entrega
+
+El modo automático detecta el Tello o abre el simulador. La ruta física ya conecta las órdenes autorizadas con UDP 8889 y recibe la telemetría por UDP 8890. El vigilante solicita aterrizar al perder la señal durante el vuelo. En esa ruta solo se recupera el turno después de que llegue la respuesta `ok` y una lectura posterior de altura cero. El arranque del simulador para la presentación sigue disponible con `Tello.cmd servidor`.
+
+| Comprobación | Resultado |
+| --- | --- |
+| `bash gradlew --offline --no-daemon check installDist` | Doce pruebas ejecutadas, sin fallos ni omisiones. Se generó la distribución. |
+| `TelloModeTest` | Interpretó una muestra con temperatura y velocidad, y probó con UDP local el envío autorizado y el aterrizaje. Rechazó tanto una consulta sin permiso como una lectura de suelo anterior a la confirmación. |
+| `python3 scripts/prueba-simulacion.py` | Pasaron la autenticación, los turnos, la caducidad, el vuelo, el aterrizaje de seguridad y el cierre. |
+| Contrato OpenAPI y respuestas de la prueba integrada | Se validó el YAML y se comprobaron dieciséis respuestas HTTP reales de la demo. |
+
+La [memoria técnica](memoria-tecnica.md) reúne la arquitectura, los protocolos, el contrato HTTP, las decisiones y las pruebas. [Comprobación pendiente con el Tello del aula](guia-tecnica.md#comprobación-pendiente-con-el-tello-del-aula). La ejecución de la demo en Windows e IntelliJ también queda pendiente de prueba en ese equipo.

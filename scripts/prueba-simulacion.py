@@ -1,21 +1,27 @@
 """Comprueba el arranque, la caducidad y el cierre en Linux con Python 3."""
 
+import base64
 from datetime import datetime
+import hashlib
 import json
 import os
 from pathlib import Path
 from queue import Empty, Queue
 import re
+import secrets
 import signal
 import socket
+import ssl
 import subprocess
+from tempfile import TemporaryDirectory
 from threading import Thread
 from time import monotonic, sleep
 from urllib.request import urlopen
 
 
 class Consola:
-    def __init__(self, argumentos, nombre):
+    # Leemos la salida de cada programa en paralelo para poder esperar un mensaje concreto.
+    def __init__(self, argumentos, nombre, entorno):
         self.nombre = nombre
         self.proceso = subprocess.Popen(
             argumentos,
@@ -25,6 +31,7 @@ class Consola:
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            env=entorno,
         )
         self.pendientes = Queue()
         self.historial = []
@@ -75,12 +82,13 @@ def comprobar_fin_del_hijo(pid):
     raise AssertionError(f"El simulador {pid} sigue vivo")
 
 
-def comprobar_puerto_ocupado(lanzador):
+def comprobar_puerto_ocupado(lanzador, entorno):
+    # Ocupamos el puerto a propósito para comprobar que el simulador también se cierra al fallar.
     with socket.socket() as reserva:
         reserva.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         reserva.bind(("127.0.0.1", 5000))
         reserva.listen()
-        broker = Consola([str(lanzador), "--simulated"], "puerto ocupado")
+        broker = Consola([str(lanzador), "--simulated"], "puerto ocupado", entorno)
         try:
             pid = int(broker.esperar(r"PID del simulador: \d+").split()[-1])
             broker.esperar("Simulador detenido correctamente")
@@ -92,6 +100,8 @@ def comprobar_puerto_ocupado(lanzador):
 
 
 def comprobar_caducidad(titular, siguiente, solicitud):
+    # Deja pasar los 60 segundos reales del turno y espera el aviso en el otro cliente.
+    # Así comprobamos que el servidor hace el cambio aunque nadie haya escrito RELEASE_TURN.
     limite = solicitud + 70
     while monotonic() < limite:
         # El tiempo de inactividad TCP es de 30 s. PING conserva ambas conexiones
@@ -124,26 +134,146 @@ def consultar(recurso):
     return cuerpo
 
 
-def comprobar_watchdog(broker, pid):
+def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular, identificador_otro):
+    # Pausar solo el simulador deja de producir muestras sin apagar el servidor que las vigila.
     activo = r"\[WATCHDOG\] Telemetría activa"
     broker.esperar(activo)
+    titular.enviar("COMMAND:takeoff")
+    titular.esperar("RESULT:ok")
+    titular.esperar("EVENT:TELEMETRY;bat=100;h=50")
+    # Guardamos la última altura antes de la pausa. Después podremos distinguir una lectura vieja de la nueva lectura a cero.
     muestra_activa = consultar("telemetry")
-    assert muestra_activa["status"] == "active"
+    assert muestra_activa["status"] == "active" and muestra_activa["sample"]["heightCm"] == 50
     os.kill(pid, signal.SIGSTOP)
     try:
         broker.esperar(r"\[WATCHDOG\] 5 segundos sin telemetría")
         caducada = consultar("telemetry")
-        assert caducada["status"] == "stale" and caducada["sample"]["batteryPercent"] == 100
+        assert caducada["status"] == "stale" and caducada["sample"]["heightCm"] == 50
+        # A recibió un aviso de revocación en la liberación inicial y otro al perder la señal.
+        titular.esperar("EVENT:TURN_REVOKED", cantidad=2)
+        assert consultar("queue") == {"pilot": None, "waiting": [identificador_titular]}
+        historial_anterior = consultar("history")
+        titular.enviar("COMMAND:battery?")
+        titular.esperar("ERROR:TELEMETRY_UNAVAILABLE")
+        otro_cliente.enviar("REQUEST_TURN")
+        otro_cliente.esperar("WAITING:2")
+        assert consultar("queue") == {"pilot": None, "waiting": [identificador_titular, identificador_otro]}
+        assert consultar("history") == historial_anterior
     finally:
+        # Reanudamos el simulador incluso si alguna comprobación falla. Así el servidor puede cerrarlo normalmente al terminar la prueba.
         os.kill(pid, signal.SIGCONT)
 
     broker.esperar(activo, cantidad=2)
+    broker.esperar(r"\[WATCHDOG\] Aterrizaje simulado confirmado")
+    # El simulador vuelve a informar altura cero. Esperamos una línea nueva, no las del arranque.
+    broker.esperar("Telemetría: batería=100 %, altura=0 cm", cantidad=1 + sum(
+        linea == "Telemetría: batería=100 %, altura=0 cm" for linea in broker.historial
+    ))
     recuperada = consultar("telemetry")
-    assert recuperada["status"] == "active"
+    assert recuperada["status"] == "active" and recuperada["sample"]["heightCm"] == 0
     hora_recuperada = datetime.fromisoformat(recuperada["sample"]["receivedAt"].replace("Z", "+00:00"))
     hora_caducada = datetime.fromisoformat(caducada["sample"]["receivedAt"].replace("Z", "+00:00"))
     assert hora_recuperada > hora_caducada
-    print("Watchdog: la telemetría caducó y volvió a estar activa")
+    titular.esperar("EVENT:TURN_ACTIVE", cantidad=3)
+    assert consultar("queue") == {"pilot": identificador_titular, "waiting": [identificador_otro]}
+    titular.enviar("COMMAND:battery?")
+    titular.esperar("RESULT:100", cantidad=2)
+    ejecuciones = consultar("history")["entries"]
+    nuevas = ejecuciones[len(historial_anterior["entries"]):]
+    assert [(entrada["clientId"], entrada["command"]) for entrada in nuevas] == [
+        ("watchdog", "land"), (identificador_titular, "battery?")
+    ]
+    print("Watchdog: aterrizaje simulado confirmado antes de recuperar el turno")
+
+
+def preparar_tls(carpeta, keytool):
+    # La prueba crea certificados nuevos en una carpeta temporal con una contraseña aleatoria.
+    broker = str(carpeta / "broker.p12")
+    certificado = str(carpeta / "broker.crt")
+    confianza = str(carpeta / "confianza.p12")
+    password = secrets.token_urlsafe(24)
+    entorno = dict(os.environ, TELLO_TLS_KEYSTORE=broker, TELLO_TLS_KEYSTORE_PASSWORD=password,
+                   TELLO_TLS_TRUSTSTORE=confianza, TELLO_TLS_TRUSTSTORE_PASSWORD=password)
+    generar = ["-genkeypair", "-keyalg", "EC", "-groupname", "secp256r1", "-storetype", "PKCS12",
+               "-keystore", broker, "-dname", "CN=Tello Broker Prueba",
+               "-ext", "SAN=IP:127.0.0.1", "-validity", "1"]
+    exportar = ["-exportcert", "-rfc", "-keystore", broker, "-file", certificado]
+    importar = ["-importcert", "-noprompt", "-storetype", "PKCS12", "-keystore", confianza,
+                "-file", certificado]
+    for operacion in (generar, exportar, importar):
+        subprocess.run(
+            [keytool, *operacion, "-alias", "tello-broker", "-storepass:env", "TELLO_TLS_KEYSTORE_PASSWORD"],
+            env=entorno, check=True, timeout=15, stdout=subprocess.DEVNULL,
+        )
+    return entorno, certificado
+
+
+def comprobar_rechazos_tls(certificado):
+    destino = ("127.0.0.1", 5000)
+    # Un comando claro en el puerto TLS no debe llegar al manejador de comandos.
+    with socket.create_connection(destino, timeout=3) as conexion:
+        conexion.sendall(b"PING\n")
+        respuesta = conexion.recv(1024)
+        assert b"WELCOME" not in respuesta and b"PONG" not in respuesta
+        assert respuesta == b"" or respuesta[0] == 21  # Tipo de registro de alerta TLS.
+    print("TCP en texto plano rechazado")
+
+    escenarios = [
+        (ssl.create_default_context(cafile=certificado), "otro.example"),
+        (ssl.create_default_context(), "127.0.0.1"),
+    ]
+    for contexto, nombre in escenarios:
+        with socket.create_connection(destino, timeout=3) as conexion:
+            try:
+                with contexto.wrap_socket(conexion, server_hostname=nombre):
+                    pass
+            except ssl.SSLCertVerificationError:
+                print(f"Certificado rechazado en la prueba de {nombre}")
+                continue
+        raise AssertionError(f"Se aceptó un certificado no válido para {nombre}")
+
+
+def preparar_cuentas(carpeta):
+    # La prueba conoce dos claves aleatorias, pero el broker solo recibe sus resúmenes.
+    passwords = {usuario: secrets.token_urlsafe(24) for usuario in ("alumno-a", "alumno-b")}
+    entries = []
+    for usuario, password in passwords.items():
+        salt = secrets.token_bytes(16)
+        digest = hashlib.sha256(salt + password.encode("utf-8")).digest()
+        entries.append({
+            "username": usuario,
+            "saltBase64": base64.b64encode(salt).decode("ascii"),
+            "hashBase64": base64.b64encode(digest).decode("ascii"),
+        })
+    archivo = carpeta / "cuentas.json"
+    archivo.write_text(json.dumps(entries), encoding="utf-8")
+    return archivo, passwords
+
+
+def comprobar_rechazos_auth(certificado):
+    contexto = ssl.create_default_context(cafile=certificado)
+    intentos = [
+        b"REQUEST_TURN\n",
+        b'AUTH:{"username":"alumno-a","password":"incorrecta"}\n',
+        b'AUTH:{"username":"desconocido","password":"incorrecta"}\n',
+        b"AUTH:{\n",
+        b"X" * 4097,
+    ]
+    for intento in intentos:
+        with socket.create_connection(("127.0.0.1", 5000), timeout=3) as conexion:
+            with contexto.wrap_socket(conexion, server_hostname="127.0.0.1") as tls:
+                with tls.makefile("rb") as respuestas:
+                    tls.sendall(intento)
+                    assert respuestas.readline() == b"ERROR:AUTH_FAILED\n"
+                    assert respuestas.readline() == b""
+    # Una línea a medio escribir también debe terminar en cierre, sin enviar un saludo.
+    with socket.create_connection(("127.0.0.1", 5000), timeout=7) as conexion:
+        with contexto.wrap_socket(conexion, server_hostname="127.0.0.1") as tls:
+            with tls.makefile("rb") as respuestas:
+                tls.sendall(b"AUTH:{")
+                assert respuestas.readline() == b"ERROR:AUTH_FAILED\n"
+                assert respuestas.readline() == b""
+    print("Seis intentos de autenticación rechazados sin enviar avisos ni conceder turnos")
 
 
 def main():
@@ -152,20 +282,37 @@ def main():
     lanzador = distribucion / "bin/TelloMissionControlHub"
     jdk = os.environ.get("JAVA_HOME")
     java = str(Path(jdk) / "bin/java") if jdk else "java"
+    keytool = str(Path(jdk) / "bin/keytool") if jdk else "keytool"
     cliente = [java, "-cp", str(distribucion / "lib/*"), "client.TelloClientKt"]
-    comprobar_puerto_ocupado(lanzador)
+    with TemporaryDirectory(prefix="tello-tls-") as carpeta:
+        entorno, certificado = preparar_tls(Path(carpeta), keytool)
+        archivo, passwords = preparar_cuentas(Path(carpeta))
+        entorno["TELLO_ACCOUNTS_FILE"] = str(archivo)
+        probar_recorrido(lanzador, cliente, entorno, certificado, passwords)
+
+
+# El orden es el mismo que en la demo: abrir, entrar, pedir turno, volar y cerrar.
+def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
+    # Estas consolas hacen lo mismo que las tres pestañas del README: abren un servidor
+    # y dos clientes. El script les escribe comandos y compara las respuestas.
+    comprobar_puerto_ocupado(lanzador, entorno)
     consolas = []
 
     try:
-        broker = Consola([str(lanzador), "--simulated"], "broker")
+        broker = Consola([str(lanzador), "--simulated"], "broker", entorno)
         consolas.append(broker)
         pid = int(broker.esperar(r"PID del simulador: \d+").split()[-1])
-        broker.esperar("Broker iniciado en el puerto 5000")
+        broker.esperar(r"Broker iniciado en el puerto 5000 \(TLS\)")
+        comprobar_rechazos_tls(certificado)
+        comprobar_rechazos_auth(certificado)
         assert consultar("queue") == {"pilot": None, "waiting": []}
         assert consultar("history") == {"entries": []}
 
-        usuario_a = Consola(cliente, "A")
+        datos_a = dict(entorno, TELLO_USERNAME="alumno-a", TELLO_PASSWORD=passwords["alumno-a"])
+        usuario_a = Consola(cliente, "A", datos_a)
         consolas.append(usuario_a)
+        usuario_a.esperar(r"Canal seguro establecido \(TLSv1\.[23]\)\.")
+        usuario_a.esperar(r"Autenticación correcta\.")
         usuario_a.esperar("WELCOME")
         usuario_a.esperar("EVENT:TELEMETRY;bat=100;h=0", cantidad=2)
         usuario_a.enviar("PING")
@@ -174,8 +321,11 @@ def main():
         usuario_a.esperar("TURN_GRANTED")
         usuario_a.esperar("EVENT:TURN_ACTIVE")
 
-        usuario_b = Consola(cliente, "B")
+        datos_b = dict(entorno, TELLO_USERNAME="alumno-b", TELLO_PASSWORD=passwords["alumno-b"])
+        usuario_b = Consola(cliente, "B", datos_b)
         consolas.append(usuario_b)
+        usuario_b.esperar(r"Canal seguro establecido \(TLSv1\.[23]\)\.")
+        usuario_b.esperar(r"Autenticación correcta\.")
         usuario_b.esperar("WELCOME")
         usuario_b.enviar("REQUEST_TURN")
         usuario_b.esperar("WAITING:1")
@@ -183,6 +333,9 @@ def main():
         assert cola["pilot"] and len(cola["waiting"]) == 1
         usuario_b.enviar("COMMAND:battery?")
         usuario_b.esperar("ERROR:NOT_ACTIVE")
+        assert consultar("history") == {"entries": []}
+        usuario_a.enviar("COMMAND:battery?;TOKEN:00000000-0000-0000-0000-000000000000")
+        usuario_a.esperar("ERROR:INVALID_TOKEN")
         assert consultar("history") == {"entries": []}
         usuario_a.enviar("COMMAND:battery?")
         usuario_a.esperar("RESULT:100")
@@ -205,7 +358,7 @@ def main():
         usuario_a.enviar("REQUEST_TURN")
         usuario_a.esperar("WAITING:1")
         comprobar_caducidad(usuario_b, usuario_a, solicitud_b)
-        comprobar_watchdog(broker, pid)
+        comprobar_watchdog(broker, pid, usuario_a, usuario_b, cola["pilot"], cola["waiting"][0])
 
         for usuario in (usuario_a, usuario_b):
             usuario.enviar("QUIT")
