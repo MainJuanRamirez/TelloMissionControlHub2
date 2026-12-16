@@ -171,3 +171,17 @@ La prueba presencial desde Windows e IntelliJ y los movimientos con el Tello del
 Tras identificarse, el cliente puede recibir telemetría y esperar en la cola sin escribir. En la prueba integrada con dos clientes en Linux, el segundo recibió el turno a los 60,11 segundos sin que ninguno enviara mensajes durante la espera. El antiguo titular pudo enviar otra solicitud y el servidor confirmó que ya no tenía el turno. Pasaron las 13 pruebas de Gradle y el recorrido completo del simulador.
 
 En el [manual de Windows](primer-arranque-windows.md) está el paso para repetir la espera con dos clientes en IntelliJ. La ejecución presencial de ese paso queda pendiente.
+
+## Comprobación final de los criterios de evaluación
+
+Las 13 pruebas de Gradle con Java 21 pasaron. También se ejecutó el recorrido completo en Linux con dos clientes.
+
+| Criterio | Evidencia |
+| --- | --- |
+| RA1 · Procesos y detección | Sin un Tello conectado, el modo automático arrancó el simulador con `ProcessBuilder`. El proceso hijo terminó al detener el servidor. También se comprobó su cierre al fallar el arranque por puerto ocupado. |
+| RA2 · Concurrencia | Las pruebas cubren la cola por orden de llegada, las solicitudes simultáneas y el reparto de telemetría. En la demo el turno pasó al segundo cliente tras 60 segundos sin que escribiera. También se observó el aterrizaje simulado tras perder la telemetría. |
+| RA3 · TCP y UDP | Dos clientes se conectaron por TCP con TLS. El simulador recibió órdenes por UDP 8889 y envió telemetría por UDP 8890. Las pruebas de Gradle recorren también la ruta con un Tello emulado. |
+| RA4 · API | El contrato OpenAPI se añadió en `06fccaa`, antes de la implementación HTTP de `212c609`. Las 16 respuestas de cola, historial y telemetría capturadas en la demo cumplieron sus esquemas. |
+| RA5 · Seguridad | Las pruebas cubren contraseñas con SHA-256 y una sal por cuenta, conexiones y certificados TLS, accesos inválidos y rechazo de órdenes sin un código de turno vigente. |
+
+La memoria técnica tiene seis páginas y el guion incluye el recorrido de 12 minutos del enunciado. Quedan la prueba en Windows e IntelliJ, la validación con el Tello del aula, la revisión entre los dos integrantes en GitHub y la defensa oral.

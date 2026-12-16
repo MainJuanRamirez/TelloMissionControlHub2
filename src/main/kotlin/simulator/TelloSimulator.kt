@@ -1,4 +1,3 @@
-// Imita un Tello local: guarda una posición simulada y comunica su altura cada segundo.
 package simulator
 
 import drone.FlightOrder
@@ -11,22 +10,14 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/**
- * El estado de vuelo se representa con una altura. takeoff la pone a 50 cm y land a cero.
- * Por una parte escucha peticiones. Por otra, envía batería y altura periódicamente
- * sin esperar a que un cliente solicite esos datos.
- */
+// Imito al Tello en el mismo ordenador. Escucho órdenes en el 8889 y envío datos al 8890.
 fun main() {
-    // El simulador vive en este mismo ordenador, por eso escucha en 127.0.0.1.
-    // Usa el puerto 8889 para oír peticiones y envía batería y altura al puerto 8890.
     val address = InetAddress.getByName("127.0.0.1")
     val telemetryInterval = TimeUnit.SECONDS.toNanos(1)
-    // El vuelo de la demo se representa con este número. Empieza en el suelo.
-    // La orden de despegue pone 50, la de aterrizaje vuelve a poner cero.
     val flight = SimulatedPosition()
 
     DatagramSocket(8889, address).use { socket ->
-        // Si no llegan consultas, volvemos pronto al bucle para enviar la siguiente muestra.
+        // Uso una espera corta para que el simulador pueda publicar datos aunque no lleguen órdenes.
         socket.soTimeout = 200
 
         println("Simulador Tello iniciado")
@@ -36,14 +27,10 @@ fun main() {
         val buffer = ByteArray(1024)
         var lastTelemetryAt = System.nanoTime() - telemetryInterval
 
-        // En cada vuelta miramos si ya toca anunciar una muestra y luego esperamos una orden.
-        // La espera breve permite hacer las dos cosas con el mismo bucle.
         while (true) {
             val now = System.nanoTime()
 
             if (now - lastTelemetryAt >= telemetryInterval) {
-                // Convertimos la lectura actual en un texto como bat:100;h:50;.
-                // Luego lo enviamos al servidor aunque ningún cliente haya pedido medir la altura.
                 val telemetryBytes = "bat:100;h:${flight.heightCm};".toByteArray(Charsets.UTF_8)
                 val telemetryPacket = DatagramPacket(
                     telemetryBytes,
@@ -63,8 +50,6 @@ fun main() {
                 continue
             }
 
-            // Leemos solo los bytes de la orden recibida. trim quita espacios sobrantes al principio
-            // y al final, antes de comparar el texto con las órdenes que entiende el simulador.
             val command = String(
                 request.data,
                 request.offset,
@@ -82,7 +67,6 @@ fun main() {
             }
 
             val responseBytes = response.toByteArray(Charsets.UTF_8)
-            // Enviamos la respuesta a la dirección y al puerto del programa que hizo la pregunta.
             val responsePacket = DatagramPacket(
                 responseBytes,
                 responseBytes.size,
@@ -95,11 +79,7 @@ fun main() {
     }
 }
 
-/**
- * Guarda el vuelo de la demo. La posición empieza en el suelo y el rumbo inicial es cero.
- * El registro muestra la posición tras cada movimiento, aunque la telemetría básica solo
- * envía batería y altura a los clientes.
- */
+// Para la demo, pongo la altura a 50 cm al despegar y a cero al aterrizar.
 private class SimulatedPosition {
     var heightCm = 0
         private set
@@ -119,6 +99,7 @@ private class SimulatedPosition {
         return "ok"
     }
 
+    // Calculo los desplazamientos según hacia dónde mira el dron.
     private fun move(order: FlightOrder): Boolean {
         val amount = checkNotNull(order.amount)
         when (order.name) {
@@ -130,7 +111,6 @@ private class SimulatedPosition {
                 heightCm -= amount
             }
             else -> {
-                // Avanzar toma como referencia hacia dónde mira el dron, no la pantalla.
                 val angle = when (order.name) {
                     "forward" -> heading
                     "back" -> heading + 180

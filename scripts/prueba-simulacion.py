@@ -20,7 +20,7 @@ from urllib.request import urlopen
 
 
 class Consola:
-    # Leemos la salida de cada programa en paralelo para poder esperar un mensaje concreto.
+    # Leo la salida en paralelo para poder esperar un mensaje concreto.
     def __init__(self, argumentos, nombre, entorno):
         self.nombre = nombre
         self.proceso = subprocess.Popen(
@@ -83,7 +83,7 @@ def comprobar_fin_del_hijo(pid):
 
 
 def comprobar_puerto_ocupado(lanzador, entorno):
-    # Ocupamos el puerto a propósito para comprobar que el simulador también se cierra al fallar.
+    # Ocupo el puerto para probar que el simulador también se cierra si falla el arranque.
     with socket.socket() as reserva:
         reserva.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         reserva.bind(("127.0.0.1", 5000))
@@ -100,8 +100,7 @@ def comprobar_puerto_ocupado(lanzador, entorno):
 
 
 def comprobar_caducidad(titular, siguiente, solicitud):
-    # Dejamos que venza el turno sin enviar órdenes ni PING desde ningún cliente.
-    # Así comprobamos que quien está en cola sigue conectado aunque espere más de 30 segundos.
+    # Dejo pasar todo el turno sin escribir en ningún cliente para comprobar la espera en la cola.
     siguiente.esperar("EVENT:TURN_ACTIVE", cantidad=2, timeout=70)
     transcurrido = monotonic() - solicitud
     if transcurrido < 60:
@@ -120,7 +119,7 @@ def consultar(recurso):
 
 
 def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular, identificador_otro):
-    # Pausar solo el simulador deja de producir muestras sin apagar el servidor que las vigila.
+    # Pauso el simulador para cortar la telemetría y dejo el servidor encendido.
     activo = r"\[WATCHDOG\] Telemetría activa"
     broker.esperar(activo)
     titular.enviar("COMMAND:takeoff")
@@ -131,7 +130,7 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
         titular.enviar("COMMAND:" + orden)
         titular.esperar("RESULT:ok", cantidad=numero)
     broker.esperar(r"\[SIMULADOR\] Posición simulada: x=30 cm, y=20 cm, altura=50 cm, rumbo=90°")
-    # Guardamos la última altura antes de la pausa. Después podremos distinguir una lectura vieja de la nueva lectura a cero.
+    # Guardo la altura anterior a la pausa para distinguirla de una nueva lectura a cero.
     muestra_activa = consultar("telemetry")
     assert muestra_activa["status"] == "active" and muestra_activa["sample"]["heightCm"] == 50
     os.kill(pid, signal.SIGSTOP)
@@ -153,7 +152,7 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
         assert consultar("queue") == {"pilot": None, "waiting": [identificador_titular, identificador_otro]}
         assert consultar("history") == historial_anterior
     finally:
-        # Reanudamos el simulador incluso si alguna comprobación falla. Así el servidor puede cerrarlo normalmente al terminar la prueba.
+        # Reanudo el simulador aunque falle una comprobación para que pueda cerrarse normalmente.
         os.kill(pid, signal.SIGCONT)
 
     broker.esperar(activo, cantidad=2)
@@ -180,7 +179,7 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
 
 
 def preparar_tls(carpeta, keytool):
-    # La prueba crea certificados nuevos en una carpeta temporal con una contraseña aleatoria.
+    # Genero certificados temporales para probar la conexión sin usar los archivos de la demo.
     broker = str(carpeta / "broker.p12")
     certificado = str(carpeta / "broker.crt")
     confianza = str(carpeta / "confianza.p12")
@@ -227,7 +226,7 @@ def comprobar_rechazos_tls(certificado):
 
 
 def preparar_cuentas(carpeta):
-    # La prueba conoce dos claves aleatorias, pero el broker solo recibe sus resúmenes.
+    # Genero dos contraseñas y al servidor le paso solo sus sales y resúmenes.
     passwords = {usuario: secrets.token_urlsafe(24) for usuario in ("alumno-a", "alumno-b")}
     entries = []
     for usuario, password in passwords.items():

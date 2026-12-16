@@ -1,11 +1,6 @@
-// Lista de órdenes que el cliente, el servidor y el simulador entienden por igual.
 package drone
 
-/**
- * Convierte el texto de una orden en un nombre y, cuando hace falta, un número.
- * Los desplazamientos están en centímetros y los giros en grados.
- * Por ejemplo, forward 30 avanza 30 cm y cw 90 gira 90 grados a la derecha.
- */
+// Uso la misma lista de órdenes en el cliente, el servidor y el simulador.
 class FlightOrder private constructor(val name: String, val amount: Int? = null) {
     val isMovement: Boolean
         get() = amount != null
@@ -24,8 +19,8 @@ class FlightOrder private constructor(val name: String, val amount: Int? = null)
         fun parse(text: String): FlightOrder? {
             if (text in simple) return FlightOrder(text)
             val (name, value) = withAmount.matchEntire(text)?.destructured ?: return null
+            // Compruebo los límites del Tello. Las distancias van en centímetros y los giros en grados.
             val amount = value.toInt()
-            // Los límites del SDK evitan enviar valores que el Tello no entiende.
             return when {
                 name in translations && amount in 20..500 -> FlightOrder(name, amount)
                 name in rotations && amount in 1..3600 -> FlightOrder(name, amount)
