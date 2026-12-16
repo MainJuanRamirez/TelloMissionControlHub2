@@ -54,7 +54,7 @@ class ClientHandler(
                         return@coroutineScope
                     }
                     authenticated = true
-                    // Quito el límite de espera de lectura para que la persona pueda seguir mirando o hacer cola.
+                    // Dejo la conexión abierta aunque el cliente solo esté viendo los datos o esperando su turno.
                     clientSocket.soTimeout = 0
                     sendLine("AUTH_OK")
                     sendLine("WELCOME")
