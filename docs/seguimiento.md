@@ -153,3 +153,15 @@ El modo automático detecta el Tello o abre el simulador. La ruta física ya con
 | Contrato OpenAPI y respuestas de la prueba integrada | Se validó el YAML y se comprobaron dieciséis respuestas HTTP reales de la demo. |
 
 La [memoria técnica](memoria-tecnica.md) reúne la arquitectura, los protocolos, el contrato HTTP, las decisiones y las pruebas. [Comprobación pendiente con el Tello del aula](guia-tecnica.md#comprobación-pendiente-con-el-tello-del-aula). La ejecución de la demo en Windows e IntelliJ también queda pendiente de prueba en ese equipo.
+
+## Órdenes de movimiento y diagrama de tareas
+
+El cliente ya permite desplazarse y girar. Servidor y simulador usan una lista común de órdenes y comprueban los límites del SDK antes de aceptar sus cantidades. Las órdenes siguen sujetas al permiso del turno. El simulador registra su posición y rumbo, y la memoria incluye un dibujo de las tareas que se ejecutan a la vez.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Gradle con JDK 21 | Trece pruebas ejecutadas sin fallos. El Tello emulado recibió una orden de avance autorizada y el aterrizaje de seguridad. |
+| Demo integrada | El titular avanzó 30 cm, giró 90 grados y volvió a avanzar 20 cm. La consola mostró x=30 cm, y=20 cm y rumbo de 90 grados. El otro cliente recibió el rechazo y una orden fuera de los límites también se rechazó. |
+| OpenAPI | Se comprobó el contrato y las dieciséis respuestas HTTP de la demo. |
+
+La prueba presencial desde Windows e IntelliJ y los movimientos con el Tello del aula siguen pendientes.

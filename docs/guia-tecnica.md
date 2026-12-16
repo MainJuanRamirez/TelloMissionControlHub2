@@ -151,6 +151,12 @@ La demo permite a su titular enviar `COMMAND:takeoff` y `COMMAND:land`. El despe
 
 La prueba integrada detiene temporalmente el simulador tras comprobar los 50 cm. Verifica que las consultas quedan bloqueadas, reanuda el simulador y espera la confirmación del aterrizaje, una muestra a cero y la devolución del turno. La ruta física se probó con un dispositivo UDP emulado. Falta validarla con el Tello del aula.
 
+### Desplazar y girar durante el turno
+
+El cliente interpreta órdenes como `COMMAND:forward 30`. [FlightOrder.kt](../src/main/kotlin/drone/FlightOrder.kt) separa dirección y cantidad antes de que el servidor compruebe el turno y su permiso. Se aceptan `forward`, `back`, `left`, `right`, `up` y `down` con 20 a 500 centímetros. Para girar se usa `cw` a la derecha o `ccw` a la izquierda, con 1 a 3600 grados. Las órdenes que tienen un número fuera del intervalo se rechazan con `ERROR:UNKNOWN_COMMAND`.
+
+En la demo, el simulador guarda la posición en centímetros y gira respecto a su rumbo. Su consola muestra la posición después de moverse. Si todavía está en el suelo, responde con error a un movimiento. Para volver al suelo se utiliza `land`. Las órdenes aceptadas aparecen en el historial sin el código de turno.
+
 ## Comprobación pendiente con el Tello del aula
 
 Usa primero el [manual de la demo](primer-arranque-windows.md) para confirmar que Java, las cuentas y los clientes funcionan. Para comprobar el dispositivo físico, prepara el espacio con el profesor y empieza con el dron en el suelo.
