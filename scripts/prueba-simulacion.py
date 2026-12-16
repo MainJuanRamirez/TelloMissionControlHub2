@@ -100,30 +100,15 @@ def comprobar_puerto_ocupado(lanzador, entorno):
 
 
 def comprobar_caducidad(titular, siguiente, solicitud):
-    # Deja pasar los 60 segundos reales del turno y espera el aviso en el otro cliente.
-    # Así comprobamos que el servidor hace el cambio aunque nadie haya escrito RELEASE_TURN.
-    limite = solicitud + 70
-    while monotonic() < limite:
-        # El tiempo de inactividad TCP es de 30 s. PING conserva ambas conexiones
-        # durante la prueba y no renueva el turno.
-        titular.enviar("PING")
-        siguiente.enviar("PING")
-        try:
-            siguiente.esperar(
-                "EVENT:TURN_ACTIVE", cantidad=2, timeout=min(10, max(0, limite - monotonic()))
-            )
-        except TimeoutError:
-            continue
-
-        transcurrido = monotonic() - solicitud
-        if transcurrido < 60:
-            raise AssertionError(f"El turno caducó antes de tiempo ({transcurrido:.2f} s)")
-        titular.enviar("RELEASE_TURN")
-        titular.esperar("ERROR:NOT_ACTIVE", cantidad=2)
-        print(f"Turno reasignado por caducidad tras {transcurrido:.2f} s")
-        return
-
-    raise AssertionError("El siguiente cliente no recibió el turno por caducidad")
+    # Dejamos que venza el turno sin enviar órdenes ni PING desde ningún cliente.
+    # Así comprobamos que quien está en cola sigue conectado aunque espere más de 30 segundos.
+    siguiente.esperar("EVENT:TURN_ACTIVE", cantidad=2, timeout=70)
+    transcurrido = monotonic() - solicitud
+    if transcurrido < 60:
+        raise AssertionError(f"El turno caducó antes de tiempo ({transcurrido:.2f} s)")
+    titular.enviar("RELEASE_TURN")
+    titular.esperar("ERROR:NOT_ACTIVE", cantidad=2)
+    print(f"Turno reasignado tras {transcurrido:.2f} s sin mensajes de los clientes")
 
 
 def consultar(recurso):

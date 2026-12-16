@@ -2,7 +2,7 @@
 
 El proyecto deja que dos personas compartan un dron por turnos. Para la demo, el servidor arranca un dron simulado y los clientes ven su batería y altura. Puedes probarlo en tu ordenador sin tener el Tello a mano.
 
-> **¿No ves los comentarios en GitHub?** En la lista de ramas elige [`feature/arranque-simulado`](https://github.com/MainJuanRamirez/TelloMissionControlHub2/tree/feature/arranque-simulado). Si tienes el proyecto en IntelliJ, actualiza esa misma rama y abre los archivos enlazados en [Dónde leer el código](#dónde-leer-el-código).
+> **¿No ves los comentarios en GitHub?** En la lista de ramas elige [`develop`](https://github.com/MainJuanRamirez/TelloMissionControlHub2/tree/develop). Si tienes el proyecto en IntelliJ, actualiza esa misma rama y abre los archivos enlazados en [Dónde leer el código](#dónde-leer-el-código).
 
 **Para empezar desde cero:** sigue el [manual de primer arranque en Windows](docs/primer-arranque-windows.md). Incluye descarga, instalación, las tres pestañas de IntelliJ y los mensajes que debes ver en cada paso.
 
@@ -80,7 +80,7 @@ Haz clic en la pestaña indicada antes de escribir cada comando. Los avisos de b
 
 Si quieres ver el vuelo, **en la pestaña del cliente que tiene el turno** escribe `COMMAND:takeoff`. Verás `RESULT:ok` y la altura subirá a 50 cm. Escribe `COMMAND:forward 30` para avanzar 30 cm y `COMMAND:cw 90` para girar 90 grados a la derecha. La pestaña del servidor muestra la posición y el rumbo. Escribe `COMMAND:land` para volver a 0 cm.
 
-El turno dura 60 segundos desde que se concede. Si un cliente pasa 30 segundos sin enviar nada, el servidor cierra su conexión. Puedes escribir `PING` en la pestaña de ese cliente para mantenerla abierta. Verás `PONG`. Si ya se desconectó, ejecuta allí otra vez `.\Tello.cmd cliente`.
+El turno dura 60 segundos desde que se concede. Si estás mirando los datos o esperando en la cola, puedes dejar el cliente abierto sin escribir. Las líneas `EVENT:TELEMETRY` seguirán apareciendo aunque pegues una orden. Pégala en la pestaña del cliente y pulsa **Intro**. Si vuelve a aparecer `PS C:\...>`, el cliente se ha cerrado. Ejecuta allí otra vez `.\Tello.cmd cliente` y entra de nuevo.
 
 ### 5. Cerrar la demo
 

@@ -165,3 +165,9 @@ El cliente ya permite desplazarse y girar. Servidor y simulador usan una lista c
 | OpenAPI | Se comprobó el contrato y las dieciséis respuestas HTTP de la demo. |
 
 La prueba presencial desde Windows e IntelliJ y los movimientos con el Tello del aula siguen pendientes.
+
+## Espera del observador y preparación de la entrega
+
+Tras identificarse, el cliente puede recibir telemetría y esperar en la cola sin escribir. En la prueba integrada con dos clientes en Linux, el segundo recibió el turno a los 60,11 segundos sin que ninguno enviara mensajes durante la espera. El antiguo titular pudo enviar otra solicitud y el servidor confirmó que ya no tenía el turno. Pasaron las 13 pruebas de Gradle y el recorrido completo del simulador.
+
+En el [manual de Windows](primer-arranque-windows.md) está el paso para repetir la espera con dos clientes en IntelliJ. La ejecución presencial de ese paso queda pendiente.

@@ -66,10 +66,11 @@ class ClientHandler(
                         sendLine("ERROR:AUTH_FAILED")
                         return@coroutineScope
                     }
-                    // A partir de aquí sabemos que la cuenta es válida. El plazo corto de identificación
-                    // se sustituye por el de inactividad del cliente. Luego se envía el saludo que se ve en la demo.
+                    // Una vez identificada, la persona puede mirar los datos o esperar en la cola sin escribir.
+                    // El cero quita el límite de espera de lectura. El turno sigue caducando a los 60 segundos
+                    // en el gestor de turnos. Si se cierra la conexión, dejamos de enviar datos y retiramos al cliente.
                     authenticated = true
-                    clientSocket.soTimeout = 30_000
+                    clientSocket.soTimeout = 0
                     sendLine("AUTH_OK")
                     sendLine("WELCOME")
 
