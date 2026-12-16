@@ -1,4 +1,3 @@
-// Comprueba los turnos cuando los clientes se apuntan, liberan el turno o compiten a la vez.
 package server
 
 import java.util.UUID
@@ -16,9 +15,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-// Cada función marcada con @Test prepara una cola nueva. Las comprobaciones comparan
-// lo que el gestor hizo con lo que esperábamos que ocurriera en ese escenario.
-/** Prueba con plazos controlados para reproducir turnos, permisos caducados y cambios de cola. */
+// Pruebo qué pasa cuando varios clientes piden el turno y cuando alguien lo pierde.
 class TurnManagerTest {
 
     @Test
@@ -82,8 +79,8 @@ class TurnManagerTest {
     }
 
     @Test
+    // Adelanto el reloj de la prueba para comprobar la caducidad sin esperar un minuto.
     fun protegeElTurnoYRevocaElTokenEnCadaCambio() = runBlocking {
-        // Usamos un reloj que maneja esta prueba. Al adelantarlo podemos simular los 60 segundos sin hacer esperar a quien ejecuta las pruebas.
         var clock = 0L
         val manager = TurnManager(turnDurationMillis = 60_000, nowNanos = { clock })
         manager.requestTurn("Ana")
@@ -118,7 +115,6 @@ class TurnManagerTest {
     }
     @Test
     fun suspendeLaColaHastaQueVuelvenLasMuestras() = runBlocking {
-        // Una variable representa si están llegando muestras. Cambiarla permite ensayar la pérdida y la recuperación de señal con el mismo gestor.
         var signal = false
         val manager = TurnManager(hasTelemetry = { signal })
         val never = { error("Sin señal o con un código antiguo no se debe consultar el simulador") }

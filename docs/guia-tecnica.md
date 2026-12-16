@@ -35,7 +35,7 @@ Cliente A → RELEASE_TURN → broker → TURN_RELEASED
 Cliente B ← EVENT:TURN_ACTIVE ← broker
 ```
 
-El primer cliente ocupa el turno. Si otro lo solicita mientras está ocupado, el gestor lo añade al final de la cola. El Mutex protege la comprobación y el cambio en la misma operación para evitar que dos peticiones vean un turno libre a la vez. Al liberar, desconectar o caducar el titular, sale el primero de la cola. StateFlow permite que el manejador del nuevo titular detecte cuándo pasa a ser el activo. El titular también puede recibir su evento al obtener el turno directamente. Los eventos y las respuestas pueden intercalarse, incluso cuando una última muestra coincide con el cierre. `PING` devuelve `PONG` y `QUIT` devuelve `BYE` y cierra la conexión. Un cliente inactivo deja de ser atendido tras 30 segundos sin enviar ninguna línea.
+El primer cliente ocupa el turno. Si otro lo solicita mientras está ocupado, el gestor lo añade al final de la cola. El Mutex protege la comprobación y el cambio en la misma operación para evitar que dos peticiones vean un turno libre a la vez. Al liberar, desconectar o caducar el titular, sale el primero de la cola. StateFlow permite que el manejador del nuevo titular detecte cuándo pasa a ser el activo. El titular también puede recibir su evento al obtener el turno directamente. Los eventos y las respuestas pueden intercalarse, incluso cuando una última muestra coincide con el cierre. `PING` devuelve `PONG` y `QUIT` devuelve `BYE` y cierra la conexión. Después de identificarse, un cliente puede mirar la telemetría o esperar en la cola sin escribir. El turno conserva su límite de 60 segundos.
 
 ## Recorrido de la telemetría
 
@@ -82,7 +82,7 @@ Ante un cierre normal de la JVM, el shutdown hook pide al proceso hijo que termi
 
 ## Cómo se comprueban las caducidades
 
-La [prueba de integración](../scripts/prueba-simulacion.py) deja caducar el turno del cliente B sin que nadie envíe `RELEASE_TURN` durante ese turno. Mientras tanto, ambos clientes envían `PING` para evitar que el broker cierre las conexiones a los 30 segundos sin solicitudes. Si el turno se reasigna aunque ambas conexiones sigan abiertas, se ha probado la caducidad del turno y no la desconexión de su titular. Al recibir A su segundo `EVENT:TURN_ACTIVE`, el antiguo titular B intenta liberar y debe recibir `ERROR:NOT_ACTIVE`.
+La [prueba de integración](../scripts/prueba-simulacion.py) deja caducar el turno del cliente B sin que nadie envíe `RELEASE_TURN` durante ese turno. Durante la espera, ambos clientes dejan el teclado sin usar. Cuando A recibe el turno y B aún puede enviar otra solicitud, quedan comprobadas la espera del observador, la continuidad de ambas conexiones y la caducidad del turno. Al recibir A su segundo `EVENT:TURN_ACTIVE`, el antiguo titular B intenta liberar y debe recibir `ERROR:NOT_ACTIVE`.
 
 Para probar la telemetría, el script pausa solo la JVM hija en Linux con SIGSTOP. El broker y los clientes siguen ejecutándose. Tras cinco segundos sin muestras, el watchdog debe registrar el estado caducado. El bloque `finally` reanuda el hijo con SIGCONT incluso si falla la comprobación. Cuando el broker recibe otra muestra, el watchdog vuelve a registrar que la telemetría está activa. El ensayo comprueba el aviso y la recuperación del flujo.
 

@@ -1,4 +1,3 @@
-// Reúne los servicios del broker: recibe conexiones, reparte turnos y escucha las muestras del simulador.
 package server
 
 import drone.DroneConnection
@@ -16,11 +15,6 @@ import kotlinx.coroutines.runBlocking
 import security.AccountStore
 import security.TlsContexts
 
-/**
- * Coordina el trabajo. Abre la entrada para clientes, conecta las órdenes con el dron
- * e inicia las tareas de telemetría y vigilancia. Cada conexión tiene su propio manejador.
- * La cola, el historial y la última muestra se comparten entre todas esas tareas.
- */
 class BrokerServer(
     private val port: Int = 5000,
     private val httpPort: Int = 8090,
@@ -29,10 +23,8 @@ class BrokerServer(
     private val accounts: AccountStore = AccountStore.fromEnvironment()
 ) {
 
-    // Este método mantiene el servidor funcionando. Dispatchers.IO permite asignar
-    // las esperas de red a un grupo de hilos pensado para operaciones de entrada y salida.
+    // Aquí arranco la escucha de clientes, la telemetría y la API dentro del mismo servidor.
     fun start() = runBlocking(Dispatchers.IO) {
-        // Todas las conexiones de clientes pasan primero por un servidor que sabe hablar TLS.
         tls.serverSocketFactory.createServerSocket().use { serverSocket ->
             serverSocket.bind(InetSocketAddress("127.0.0.1", port))
             serverSocket.soTimeout = 1_000
@@ -41,7 +33,7 @@ class BrokerServer(
             val history = CommandHistory()
             val droneHost = if (simulated) "127.0.0.1" else "192.168.10.1"
             val flight = FlightSession(history, physical = !simulated) { command ->
-                // El Tello físico necesita más tiempo para responder mientras despega o aterriza.
+                // Le doy más tiempo al Tello para contestar a una orden que requiere moverse.
                 val timeout = when {
                     simulated -> 300
                     FlightOrder.parse(command)?.needsAcknowledgement == true -> 8_000
@@ -62,7 +54,6 @@ class BrokerServer(
                 println("Consultas HTTP en 127.0.0.1:$httpPort")
                 println("Esperando conexiones...")
 
-                // Una tarea escucha UDP sin interrumpir la llegada de nuevos clientes.
                 launch {
                     TelemetryReceiver(
                         telemetryPublisher,
@@ -71,8 +62,6 @@ class BrokerServer(
                     ).listen()
                 }
 
-                // launch inicia una tarea que puede avanzar por separado. collect recibe cada
-                // muestra publicada y permite mostrarla en la consola del servidor.
                 launch {
                     telemetryPublisher.samples.collect { sample ->
                         println(
@@ -84,17 +73,14 @@ class BrokerServer(
 
                 launch {
                     while (isActive) {
-                        // Revisa el plazo y la señal aunque ningún cliente esté enviando órdenes.
-                        // delay espera un cuarto de segundo entre revisiones y deja que otras tareas del servidor avancen.
-                        // Esta revisión también corre cuando todos los clientes están en silencio.
+                        // Reviso la señal y el turno aunque los clientes lleven un rato sin escribir.
                         delay(250)
                         turnManager.refresh { flight.landIfNeeded() }
                     }
                 }
 
-                // Este vigilante mira cuándo llegó el último dato. Solo escribe cuando hay un
-                // cambio de estado para que la consola no repita el mismo aviso cada medio segundo.
                 launch {
+                    // Solo aviso cuando cambia el estado de la señal, para no repetir el mensaje.
                     var previousStatus: TelemetryStatus? = null
 
                     while (isActive) {
@@ -120,9 +106,6 @@ class BrokerServer(
                 }
 
                 while (isActive) {
-                    // Cada conexión tiene su propia tarea de atención.
-                    // accept espera al siguiente cliente. Si pasa el plazo de espera de este socket,
-                    // continue vuelve al inicio del bucle para que el servidor pueda revisar si debe seguir escuchando.
                     val clientSocket = try {
                         serverSocket.accept() as SSLSocket
                     } catch (_: SocketTimeoutException) {

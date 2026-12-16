@@ -1,4 +1,3 @@
-// Prueba mensajes del Tello con un equipo emulado en la red local, sin mover un aparato físico.
 package server
 
 import drone.DroneConnection
@@ -17,7 +16,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
-/** Usa UDP local para comprobar las órdenes y simula lecturas del equipo. No necesita hardware. */
+// Imito un Tello en la red local para probar las lecturas y órdenes sin usar el dron físico.
 class TelloModeTest {
     @Test
     fun traduceLosDatosDelTelloYDescartaUnaLecturaInvalida() {
@@ -52,7 +51,6 @@ class TelloModeTest {
                         emulated.send(DatagramPacket(response, response.size, packet.socketAddress))
                     }
                 } catch (_: SocketTimeoutException) {
-                    // La comprobación de la lista indica qué orden no llegó.
                 }
             }
             val flight = FlightSession(history, physical = true, nowNanos = { clock }) { command ->
@@ -75,8 +73,8 @@ class TelloModeTest {
             assertNull(manager.activeTurn.value)
             assertEquals("ERROR:TELEMETRY_UNAVAILABLE", commands.execute("Ana", takeoff))
 
-            // Incluso un cero previo a la confirmación no permite conceder otro turno.
             state = sample(0, clock - 1)
+            // Compruebo que una lectura a cero anterior al «ok» no basta para devolver el turno.
             assertFalse(flight.isAvailable(state))
             state = sample(52, clock + 1)
             assertFalse(flight.isAvailable(state))
