@@ -1,6 +1,7 @@
 package server
 
 import java.net.SocketTimeoutException
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -33,6 +34,36 @@ class FlightSessionTest {
         assertTrue(simulator.isAvailable(TelemetrySnapshot(TelemetryStatus.ACTIVE, null, null)))
         assertEquals(listOf("land"), history.snapshot().map(ExecutedCommand::command))
         assertEquals(3, attempts)
+    }
+
+    @Test
+    fun esperaUnaLecturaDeSueloTrasPerderAlPiloto() = runBlocking {
+        var clock = 10L
+        fun reading(height: Int) = TelemetrySnapshot(
+            TelemetryStatus.ACTIVE, TelemetrySample(100, height), null, clock
+        )
+        var sample = reading(50)
+        val sent = mutableListOf<String>()
+        val flight = FlightSession(CommandHistory(), physical = true, nowNanos = { clock }) { command ->
+            sent.add(command)
+            "ok"
+        }
+        val manager = TurnManager(
+            hasTelemetry = { flight.isAvailable(sample) },
+            onPilotDisconnected = { flight.requireLandingIfAirborne(sample) }
+        )
+        assertEquals(0, manager.requestTurn("piloto"))
+        assertEquals(1, manager.requestTurn("siguiente"))
+
+        manager.disconnect("piloto")
+        assertEquals(TurnSnapshot(null, listOf("siguiente")), manager.snapshot())
+        manager.refresh { flight.landIfNeeded() }
+        assertEquals(listOf("land"), sent)
+        assertEquals(TurnSnapshot(null, listOf("siguiente")), manager.snapshot())
+
+        clock++
+        sample = reading(0)
+        assertEquals(TurnSnapshot("siguiente", emptyList()), manager.snapshot())
     }
 
 }
