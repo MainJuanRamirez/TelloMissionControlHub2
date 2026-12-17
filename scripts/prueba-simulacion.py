@@ -125,14 +125,8 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
     titular.enviar("COMMAND:takeoff")
     titular.esperar("RESULT:ok")
     titular.esperar("EVENT:TELEMETRY;bat=100;h=50")
-    titular.enviar("FIESTA")
-    titular.esperar(r"Espera a ver h=0 después de aterrizar y escribe FIESTA otra vez\.")
-    titular.enviar("COMMAND:baile")
-    titular.esperar("BAILE_COMPLETADO")
-    assert [entry["command"] for entry in consultar("history")["entries"]][-3:] == ["cw 45", "ccw 90", "cw 45"]
-    broker.esperar(r"\[SIMULADOR\] Posición simulada: x=0 cm, y=0 cm, altura=50 cm, rumbo=0°", cantidad=2)
     # Avanza, gira a la derecha y vuelve a avanzar. El segundo avance cambia de eje.
-    for numero, orden in enumerate(("forward 30", "cw 90", "forward 20"), start=5):
+    for numero, orden in enumerate(("forward 30", "cw 90", "forward 20"), start=2):
         titular.enviar("COMMAND:" + orden)
         titular.esperar("RESULT:ok", cantidad=numero)
     broker.esperar(r"\[SIMULADOR\] Posición simulada: x=30 cm, y=20 cm, altura=50 cm, rumbo=90°")
@@ -148,8 +142,8 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
         titular.esperar("EVENT:TURN_REVOKED", cantidad=2)
         assert consultar("queue") == {"pilot": None, "waiting": [identificador_titular]}
         historial_anterior = consultar("history")
-        assert [entrada["command"] for entrada in historial_anterior["entries"]][-7:] == [
-            "takeoff", "cw 45", "ccw 90", "cw 45", "forward 30", "cw 90", "forward 20"
+        assert [entrada["command"] for entrada in historial_anterior["entries"]][-4:] == [
+            "takeoff", "forward 30", "cw 90", "forward 20"
         ]
         titular.enviar("COMMAND:forward 30")
         titular.esperar("ERROR:TELEMETRY_UNAVAILABLE")
@@ -297,8 +291,7 @@ def main():
     jdk = os.environ.get("JAVA_HOME")
     java = str(Path(jdk) / "bin/java") if jdk else "java"
     keytool = str(Path(jdk) / "bin/keytool") if jdk else "keytool"
-    # En la prueba leo el saludo en la consola sin abrir una ventana en el escritorio.
-    cliente = [java, "-Djava.awt.headless=true", "-cp", str(distribucion / "lib/*"), "client.TelloClientKt"]
+    cliente = [java, "-cp", str(distribucion / "lib/*"), "client.TelloClientKt"]
     with TemporaryDirectory(prefix="tello-tls-") as carpeta:
         entorno, certificado = preparar_tls(Path(carpeta), keytool)
         archivo, passwords = preparar_cuentas(Path(carpeta))
@@ -331,14 +324,8 @@ def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
         usuario_a.esperar("WELCOME")
         usuario_a.esperar("EVENT:TELEMETRY;bat=100;h=0")
         sleep(1.5)
-        usuario_a.enviar("FIESTA")
-        usuario_a.esperar("¡Turno de aplausos concedido! ¡Gracias por su atención!")
         usuario_a.enviar("PING")
         usuario_a.esperar("PONG")
-        # Si la palabra hubiera llegado al servidor, habría contestado con un error antes del PONG.
-        assert "ERROR:UNKNOWN_COMMAND" not in usuario_a.historial
-        assert consultar("queue") == {"pilot": None, "waiting": []}
-        assert consultar("history") == {"entries": []}
         assert usuario_a.historial.count("EVENT:TELEMETRY;bat=100;h=0") == 1
         usuario_a.enviar("TELEMETRIA")
         usuario_a.esperar("EVENT:TELEMETRY;bat=100;h=0", cantidad=2)

@@ -32,11 +32,6 @@ Para enseñar el historial, abre una cuarta pestaña de PowerShell con el servid
 (Invoke-RestMethod http://127.0.0.1:8090/api/v1/history).entries
 ```
 
-**Dos extras para cerrar la demo**
-
-- **En vuelo** · Con el turno activo y una altura mayor que cero, escribe `COMMAND:baile` en el cliente. El dron gira como si dijera «no». Espera `BAILE_COMPLETADO` y aterriza con `COMMAND:land`. En el simulador, mira los cambios de rumbo en la pestaña 1. Para el Tello físico, lee antes la [guía del baile](docs/guia-tecnica.md#baile-del-tello).
-- **En el suelo** · Cuando veas `h=0`, escribe `FIESTA` en cualquier cliente. Verás un dron animado y confeti durante siete segundos. Puedes cerrar la ventana con un clic. Es un efecto de pantalla que funciona sin turno y no envía órdenes al dron.
-
 Al terminar, escribe `QUIT` en A y B. Después pulsa **Ctrl+C** en la pestaña del servidor para detenerlo junto con el simulador.
 
 ## Si te quedas atascado

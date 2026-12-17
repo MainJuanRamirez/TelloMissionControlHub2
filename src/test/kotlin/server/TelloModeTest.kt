@@ -1,6 +1,5 @@
 package server
 
-import client.ClientSession
 import drone.DroneConnection
 import drone.FlightOrder
 import java.net.DatagramPacket
@@ -44,7 +43,7 @@ class TelloModeTest {
             val commandsReceived = mutableListOf<String>()
             val responder = thread(isDaemon = true) {
                 try {
-                    repeat(6) {
+                    repeat(3) {
                         val packet = DatagramPacket(ByteArray(64), 64)
                         emulated.receive(packet)
                         commandsReceived.add(String(packet.data, 0, packet.length, Charsets.UTF_8))
@@ -68,21 +67,6 @@ class TelloModeTest {
             assertEquals("ERROR:UNKNOWN_COMMAND", commands.execute("Ana", "forward 501;TOKEN:" + grant.token))
             assertEquals("RESULT:ok", commands.execute("Ana", "forward 30;TOKEN:" + grant.token))
 
-            // Pruebo la ruta física con un Tello de prueba que recibe por UDP los tres giros.
-            state = sample(52)
-            val outgoing = ArrayDeque<String>()
-            val client = ClientSession(outgoing::addLast)
-            client.onMessage("EVENT:TURN_ACTIVE;TOKEN:${grant.token}")
-            client.onMessage("EVENT:TELEMETRY;bat=91;h=52")
-            client.onInput("COMMAND:baile")
-            repeat(3) {
-                val order = outgoing.removeFirst().removePrefix("COMMAND:")
-                val result = commands.execute("Ana", order)
-                assertEquals("RESULT:ok", result)
-                client.onMessage(result)
-            }
-            assertTrue(outgoing.isEmpty())
-
             state = TelemetrySnapshot(TelemetryStatus.STALE, TelemetrySample(91, 52), Instant.EPOCH, 0)
             clock = TimeUnit.SECONDS.toNanos(5)
             manager.refresh { flight.landIfNeeded() }
@@ -102,8 +86,8 @@ class TelloModeTest {
             assertTrue(recovered.token != grant.token)
             assertEquals("ERROR:INVALID_TOKEN", commands.execute("Ana", takeoff))
             responder.join(2_500)
-            assertEquals(listOf("takeoff", "forward 30", "cw 45", "ccw 90", "cw 45", "land"), commandsReceived)
-            assertEquals(List(5) { "Ana" } + "watchdog", history.snapshot().map(ExecutedCommand::clientId))
+            assertEquals(listOf("takeoff", "forward 30", "land"), commandsReceived)
+            assertEquals(listOf("Ana", "Ana", "watchdog"), history.snapshot().map(ExecutedCommand::clientId))
         }
     }
     @Test
