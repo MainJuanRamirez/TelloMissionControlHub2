@@ -161,6 +161,18 @@ El cliente interpreta órdenes como `COMMAND:forward 30`. [FlightOrder.kt](../sr
 
 En la demo, el simulador guarda la posición en centímetros y gira respecto a su rumbo. Su consola muestra la posición después de moverse. Si todavía está en el suelo, responde con error a un movimiento. Para volver al suelo se utiliza `land`. Las órdenes aceptadas aparecen en el historial sin el código de turno.
 
+### Baile del Tello
+
+En [ClientSession.kt](../src/main/kotlin/client/ClientSession.kt), `COMMAND:baile` prepara tres giros. El Tello gira 45° a la derecha, 90° a la izquierda y 45° a la derecha para intentar volver al rumbo inicial. El cliente envía `cw 45`, `ccw 90` y `cw 45` por separado. Espera el `ok` de cada giro y el servidor vuelve a comprobar el turno, el código y los datos del dron en cada paso.
+
+1. Ensaya primero con el simulador. Si usas el Tello físico, comprueba los pasos del apartado siguiente y que aparezca **Modo real**. Hazlo solo con supervisión, batería suficiente y en una zona autorizada y despejada. El manual del Tello indica mantener al menos 10 m de separación de personas y obstáculos. El dron puede desviarse aunque solo le pidamos que gire.
+2. Empieza con un turno recién concedido. Tras el despegue, espera `RESULT:ok`, comprueba que el aparato esté estable y busca una altura `h` mayor que cero. Escribe **`COMMAND:baile`** una sola vez en el cliente que tiene el turno.
+3. Espera `BAILE_COMPLETADO`. El dron sigue en vuelo. Para aterrizar, envía `COMMAND:land` y comprueba a simple vista que las hélices se han parado antes de soltar el turno o cerrar.
+
+Si envías `COMMAND:land` durante el baile, el cliente cancela los giros pendientes. Un giro ya enviado puede tardar en terminar. Si falla una respuesta, se pierde el turno o la altura vuelve a cero, el baile se interrumpe. No repitas la maniobra a ciegas. Sigue el procedimiento acordado con el supervisor.
+
+El historial muestra los giros confirmados. Si añades el baile a la demo, verás tres entradas más que en la diapositiva 13. El comando de despedida `FIESTA` dibuja la animación en el ordenador y no aparece en el historial.
+
 ## Comprobación pendiente con el Tello del aula
 
 Usa primero el [manual de la demo](primer-arranque-windows.md) para confirmar que Java, las cuentas y los clientes funcionan. Para comprobar el dispositivo físico, prepara el espacio con el profesor y empieza con el dron en el suelo.

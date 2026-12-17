@@ -1,12 +1,9 @@
 package client
 
-import drone.FlightOrder
-
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.GeneralSecurityException
-import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLSocket
 import kotlin.system.exitProcess
 import security.AccountStore
@@ -19,6 +16,8 @@ fun main() {
         // Pido el usuario antes de conectar para que dé tiempo a escribir la contraseña.
         val login = loginLine()
         val tls = TlsContexts.client()
+
+        // Los dos clientes hablan con el servidor de este ordenador.
         val host = "127.0.0.1"
         val port = 5000
 
@@ -26,6 +25,7 @@ fun main() {
             connection.connect(InetSocketAddress(host, port), 2_000)
             val client = tls.socketFactory.createSocket(connection, host, port, true) as SSLSocket
             client.use { socket ->
+                // Compruebo que el certificado que recibo corresponde a la dirección del servidor.
                 val parameters = socket.sslParameters
                 parameters.endpointIdentificationAlgorithm = "HTTPS"
                 socket.sslParameters = parameters
@@ -48,10 +48,12 @@ fun main() {
                 println("Autenticación correcta.")
 
                 println("Conectado al broker. Escribe REQUEST_TURN para pedir el turno o QUIT para salir.")
-                // Comparto el código del turno entre la tarea que recibe avisos y la que lee el teclado.
-                val turnToken = AtomicReference<String?>(null)
-                val latestTelemetry = AtomicReference<String?>(null)
                 println("Escribe TELEMETRIA para volver a ver la última lectura.")
+                val session = ClientSession(sendLine = { line ->
+                    writer.write(line)
+                    writer.newLine()
+                    writer.flush()
+                })
 
                 // Leo el teclado aparte para poder mostrar la batería y la altura mientras alguien escribe.
                 thread(isDaemon = true, name = "entrada-cliente") {
@@ -59,24 +61,7 @@ fun main() {
                         while (true) {
                             val command = console.readLine()?.trim() ?: "QUIT"
                             if (command.isEmpty()) continue
-                            if (command == "TELEMETRIA") {
-                                println(latestTelemetry.get() ?: "Esperando la primera lectura.")
-                                continue
-                            }
-
-                            val outgoing = if (
-                                command.startsWith("COMMAND:") &&
-                                FlightOrder.parse(command.removePrefix("COMMAND:")) != null
-                            ) {
-                                val token = turnToken.get()
-                                if (token == null) command else "$command;TOKEN:$token"
-                            } else {
-                                if (command == "RELEASE_TURN") turnToken.set(null)
-                                command
-                            }
-                            writer.write(outgoing)
-                            writer.newLine()
-                            writer.flush()
+                            session.onInput(command)
                             if (command == "QUIT") break
                         }
                     } catch (_: IOException) {
@@ -84,20 +69,7 @@ fun main() {
                     }
                 }
 
-                reader.useLines { messages ->
-                    messages.forEach { message ->
-                        if (message.startsWith("EVENT:TURN_ACTIVE;TOKEN:")) {
-                            // Guardo el código aquí para añadirlo a las órdenes sin que nadie tenga que copiarlo.
-                            turnToken.set(message.substringAfter(";TOKEN:"))
-                            println("EVENT:TURN_ACTIVE")
-                        } else if (message.startsWith("EVENT:TELEMETRY;")) {
-                            if (latestTelemetry.getAndSet(message) != message) println(message)
-                        } else {
-                            if (message == "EVENT:TURN_REVOKED") turnToken.set(null)
-                            println(message)
-                        }
-                    }
-                }
+                reader.useLines { messages -> messages.forEach(session::onMessage) }
             }
         }
     } catch (e: IOException) {
