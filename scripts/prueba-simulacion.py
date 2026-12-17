@@ -125,6 +125,8 @@ def comprobar_watchdog(broker, pid, titular, otro_cliente, identificador_titular
     titular.enviar("COMMAND:takeoff")
     titular.esperar("RESULT:ok")
     titular.esperar("EVENT:TELEMETRY;bat=100;h=50")
+    titular.enviar("FIESTA")
+    titular.esperar(r"Espera a ver h=0 después de aterrizar y escribe FIESTA otra vez\.")
     # Avanza, gira a la derecha y vuelve a avanzar. El segundo avance cambia de eje.
     for numero, orden in enumerate(("forward 30", "cw 90", "forward 20"), start=2):
         titular.enviar("COMMAND:" + orden)
@@ -291,7 +293,8 @@ def main():
     jdk = os.environ.get("JAVA_HOME")
     java = str(Path(jdk) / "bin/java") if jdk else "java"
     keytool = str(Path(jdk) / "bin/keytool") if jdk else "keytool"
-    cliente = [java, "-cp", str(distribucion / "lib/*"), "client.TelloClientKt"]
+    # En la prueba leo el saludo en la consola sin abrir una ventana en el escritorio.
+    cliente = [java, "-Djava.awt.headless=true", "-cp", str(distribucion / "lib/*"), "client.TelloClientKt"]
     with TemporaryDirectory(prefix="tello-tls-") as carpeta:
         entorno, certificado = preparar_tls(Path(carpeta), keytool)
         archivo, passwords = preparar_cuentas(Path(carpeta))
@@ -324,8 +327,14 @@ def probar_recorrido(lanzador, cliente, entorno, certificado, passwords):
         usuario_a.esperar("WELCOME")
         usuario_a.esperar("EVENT:TELEMETRY;bat=100;h=0")
         sleep(1.5)
+        usuario_a.enviar("FIESTA")
+        usuario_a.esperar("¡Turno de aplausos concedido! ¡Gracias por su atención!")
         usuario_a.enviar("PING")
         usuario_a.esperar("PONG")
+        # Si la palabra hubiera llegado al servidor, habría contestado con un error antes del PONG.
+        assert "ERROR:UNKNOWN_COMMAND" not in usuario_a.historial
+        assert consultar("queue") == {"pilot": None, "waiting": []}
+        assert consultar("history") == {"entries": []}
         assert usuario_a.historial.count("EVENT:TELEMETRY;bat=100;h=0") == 1
         usuario_a.enviar("TELEMETRIA")
         usuario_a.esperar("EVENT:TELEMETRY;bat=100;h=0", cantidad=2)

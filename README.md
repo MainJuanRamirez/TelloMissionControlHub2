@@ -32,6 +32,8 @@ Para enseñar el historial, abre una cuarta pestaña de PowerShell con el servid
 (Invoke-RestMethod http://127.0.0.1:8090/api/v1/history).entries
 ```
 
+Para despedirte, espera a que el dron esté en el suelo y veas `h=0`. En cualquier cliente escribe **`FIESTA`** y pulsa Intro. Verás un dron animado y confeti durante siete segundos. Puedes cerrar la ventana con un clic. Es un efecto de pantalla que funciona sin turno y no envía órdenes al dron.
+
 Al terminar, escribe `QUIT` en A y B. Después pulsa **Ctrl+C** en la pestaña del servidor para detenerlo junto con el simulador.
 
 ## Si te quedas atascado

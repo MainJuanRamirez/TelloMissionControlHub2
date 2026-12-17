@@ -63,6 +63,15 @@ fun main() {
                                 println(latestTelemetry.get() ?: "Esperando la primera lectura.")
                                 continue
                             }
+                            // La fiesta se queda en esta pantalla. No envío nada al servidor.
+                            if (command.equals("FIESTA", ignoreCase = true)) {
+                                if (latestTelemetry.get()?.endsWith(";h=0") == true) {
+                                    Fiesta.mostrar()
+                                } else {
+                                    println("Espera a ver h=0 después de aterrizar y escribe FIESTA otra vez.")
+                                }
+                                continue
+                            }
 
                             val outgoing = if (
                                 command.startsWith("COMMAND:") &&
